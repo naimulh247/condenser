@@ -1,0 +1,95 @@
+<script lang="ts">
+  import { onDestroy, onMount } from 'svelte';
+  import { api } from './lib/api';
+  import { live } from './lib/live.svelte';
+  import Login from './components/Login.svelte';
+  import Games from './components/Games.svelte';
+  import Stats from './components/Stats.svelte';
+  import Activity from './components/Activity.svelte';
+  import Settings from './components/Settings.svelte';
+  import StatusStrip from './components/StatusStrip.svelte';
+
+  type Tab = 'games' | 'activity' | 'stats' | 'settings';
+  const tabs: { id: Tab; label: string }[] = [
+    { id: 'games', label: 'Games' },
+    { id: 'activity', label: 'Activity' },
+    { id: 'stats', label: 'Stats' },
+    { id: 'settings', label: 'Settings' },
+  ];
+
+  const fromHash = location.hash.slice(1) as Tab;
+  let tab = $state<Tab>(tabs.some((t) => t.id === fromHash) ? fromHash : 'games');
+  $effect(() => {
+    history.replaceState(null, '', `#${tab}`);
+  });
+
+  const steamState = $derived(live.steam?.state);
+  const busy = $derived(live.queue.current ? 1 + live.queue.pending.length : live.queue.pending.length);
+
+  onMount(() => live.start());
+  onDestroy(() => live.stop());
+</script>
+
+<div class="mx-auto flex min-h-screen max-w-6xl flex-col px-4 pb-10 sm:px-6">
+  <header class="flex items-center justify-between gap-4 py-5">
+    <div class="flex items-center gap-2.5">
+      <div class="grid size-8 place-items-center rounded-lg bg-sky-600 text-white">
+        <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3v12m0 0-4-4m4 4 4-4" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-base font-semibold leading-tight">Steam Cacher</h1>
+        <p class="text-xs text-zinc-500 max-sm:hidden">LANCache prefill &amp; auto-update</p>
+      </div>
+    </div>
+
+    {#if steamState === 'online' || steamState === 'connecting' || steamState === 'error'}
+      <div class="flex items-center gap-2 text-sm">
+        <span class="flex items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-1 dark:bg-zinc-900">
+          <span
+            class="size-2 rounded-full {steamState === 'online' ? 'bg-emerald-500' : steamState === 'error' ? 'bg-red-500' : 'animate-pulse bg-amber-500'}"
+          ></span>
+          {live.steam?.accountName ?? 'Steam'}
+        </span>
+        <button class="btn-ghost whitespace-nowrap" onclick={() => api.logout()}>Log out</button>
+      </div>
+    {/if}
+  </header>
+
+  {#if !live.connected && !live.steam}
+    <div class="card mt-10 p-8 text-center text-sm text-zinc-500">Connecting to server…</div>
+  {:else if steamState === 'logged_out'}
+    <Login />
+  {:else}
+    <StatusStrip />
+
+    <nav class="mt-5 flex gap-1 border-b border-zinc-200 dark:border-zinc-800">
+      {#each tabs as t (t.id)}
+        <button
+          class="-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors {tab === t.id
+            ? 'border-sky-600 text-zinc-900 dark:text-white'
+            : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'}"
+          onclick={() => (tab = t.id)}
+        >
+          {t.label}
+          {#if t.id === 'activity' && busy}
+            <span class="ml-1 rounded-full bg-sky-600 px-1.5 text-xs text-white">{busy}</span>
+          {/if}
+        </button>
+      {/each}
+    </nav>
+
+    <main class="mt-5">
+      {#if tab === 'games'}
+        <Games />
+      {:else if tab === 'activity'}
+        <Activity />
+      {:else if tab === 'stats'}
+        <Stats />
+      {:else}
+        <Settings />
+      {/if}
+    </main>
+  {/if}
+</div>
