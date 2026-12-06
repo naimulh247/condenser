@@ -343,11 +343,13 @@ app.get<{ Params: { appId: string } }>('/api/games/:appId', async (req, reply) =
 });
 
 /** Send a test message to the given (or saved) webhook; reports the error if it fails. */
-app.post<{ Body: { url?: string } }>('/api/notify/test', async (req, reply) => {
+app.post<{ Body: { url?: string; avatarUrl?: string } }>('/api/notify/test', async (req, reply) => {
   const url = req.body?.url || getSettings().discordWebhook;
+  const avatarUrl = req.body?.avatarUrl ?? getSettings().discordAvatarUrl;
+  if (avatarUrl && !/^https:\/\/\S+$/.test(avatarUrl)) return reply.code(400).send({ error: 'Avatar URL must be an https:// link' });
   if (!url) return reply.code(400).send({ error: 'No webhook URL set' });
   try {
-    await sendWebhook(url, { kind: 'success', title: 'Condenser is connected', body: "You'll get messages here when games are ready or something fails.", ts: Date.now() });
+    await sendWebhook(url, { kind: 'success', title: 'Condenser is connected', body: "You'll get messages here when games are ready or something fails.", ts: Date.now() }, avatarUrl);
     return { ok: true };
   } catch (err) {
     return reply.code(502).send({ error: (err as Error).message });
@@ -396,6 +398,7 @@ app.put<{ Body: Partial<Settings> }>('/api/settings', {
         scheduleEnd: { type: 'string', pattern: '^([01]?\\d|2[0-3]):[0-5]\\d$' },
         bandwidthMbps: { type: 'integer', minimum: 0, maximum: 100000 },
         discordWebhook: { type: 'string', maxLength: 500, pattern: '^(https?://\\S+)?$' },
+        discordAvatarUrl: { type: 'string', maxLength: 500, pattern: '^(https://\\S+)?$' },
         notifyCategories: { type: 'array', items: { enum: ['ready', 'failed', 'deleted'] }, uniqueItems: true },
       },
       additionalProperties: false,

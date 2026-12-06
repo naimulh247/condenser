@@ -108,6 +108,8 @@ export interface Settings {
   bandwidthMbps: number;
   /** Discord (or compatible) webhook for notices; empty = off. */
   discordWebhook: string;
+  /** Optional public image URL used as the bot's picture on every message (Discord must be able to fetch it). */
+  discordAvatarUrl: string;
   /** Which notice categories to send there. */
   notifyCategories: ('ready' | 'failed' | 'deleted')[];
 }
@@ -123,6 +125,7 @@ export const defaultSettings: Settings = {
   scheduleEnd: '07:00',
   bandwidthMbps: 0,
   discordWebhook: '',
+  discordAvatarUrl: '',
   notifyCategories: ['ready', 'failed'],
 };
 

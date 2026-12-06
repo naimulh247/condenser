@@ -221,6 +221,8 @@ export interface Settings {
   bandwidthMbps: number;
   /** Discord (or compatible) webhook URL; empty = off. */
   discordWebhook: string;
+  /** Optional public https image used as the bot's picture on every message. */
+  discordAvatarUrl: string;
   notifyCategories: ('ready' | 'failed' | 'deleted')[];
   /** Server's current "HH:MM" (read-only, for the schedule UI). */
   serverClock?: string;
@@ -257,7 +259,7 @@ export const api = {
     if (opts.limit) q.set('limit', String(opts.limit));
     return call<RunsPage>('GET', `/api/runs?${q}`);
   },
-  testWebhook: (url?: string) => call<{ ok: boolean }>('POST', '/api/notify/test', { url }),
+  testWebhook: (url?: string, avatarUrl?: string) => call<{ ok: boolean }>('POST', '/api/notify/test', { url, avatarUrl }),
   estimate: (appIds: number[]) => call<{ sizes: Record<number, number | null> }>('POST', '/api/estimate', { appIds }),
   renameClient: (ip: string, name: string) => call('PUT', `/api/clients/${ip}/name`, { name }),
   game: (appId: number) => call<GameDetail>('GET', `/api/games/${appId}`),

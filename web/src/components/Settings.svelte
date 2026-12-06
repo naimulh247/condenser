@@ -69,7 +69,11 @@
     e.preventDefault();
     if (!s) return;
     try {
-      const next = await api.saveSettings({ discordWebhook: s.discordWebhook.trim(), notifyCategories: s.notifyCategories });
+      const next = await api.saveSettings({
+        discordWebhook: s.discordWebhook.trim(),
+        discordAvatarUrl: s.discordAvatarUrl.trim(),
+        notifyCategories: s.notifyCategories,
+      });
       s = { ...s, ...next };
       flashHook(true, 'Saved');
     } catch (err) {
@@ -79,7 +83,7 @@
   async function testHook() {
     if (!s?.discordWebhook.trim()) return flashHook(false, 'Paste a webhook URL first');
     try {
-      await api.testWebhook(s.discordWebhook.trim());
+      await api.testWebhook(s.discordWebhook.trim(), s.discordAvatarUrl.trim());
       flashHook(true, 'Test message sent. Check the channel.');
     } catch (err) {
       flashHook(false, (err as Error).message);
@@ -247,9 +251,24 @@
         <img src="/discord-avatar.png" alt="Condenser's bot avatar: a goofy water droplet holding a floppy disk" class="size-10 shrink-0 rounded-full" />
         <p class="text-xs text-zinc-600 dark:text-zinc-400">
           Give the bot a face: <a class="font-medium text-sky-700 hover:underline dark:text-sky-400" href="/discord-avatar.png" download="condenser-bot.png">download this avatar</a>,
-          then in the webhook's settings in Discord click the picture and upload it.
+          then in the webhook's settings in Discord click the picture and upload it. Or host it publicly and paste the link below.
         </p>
       </div>
+      <label class="block">
+        <span class="mb-1 block text-zinc-600 dark:text-zinc-400">Bot picture URL <span class="text-zinc-500">(optional)</span></span>
+        <input
+          class="input font-mono text-xs"
+          type="url"
+          bind:value={s.discordAvatarUrl}
+          placeholder="https://…/condenser-bot.png"
+          pattern="https://\S+"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <span class="mt-1 block text-xs text-zinc-500">
+          Sent with every message, overriding the webhook's picture. Must be a public https link Discord can download (Discord attachment links expire, so they won't last).
+        </span>
+      </label>
       <fieldset class="space-y-1.5">
         <legend class="mb-1 text-zinc-600 dark:text-zinc-400">Send a message when</legend>
         {#each CATEGORIES as c (c.id)}
