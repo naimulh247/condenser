@@ -4,6 +4,7 @@
   import { live } from './lib/live.svelte';
   import Login from './components/Login.svelte';
   import Logo from './components/Logo.svelte';
+  import { setFaviconBadge } from './lib/favicon';
   import Games from './components/Games.svelte';
   import Stats from './components/Stats.svelte';
   import Activity from './components/Activity.svelte';
@@ -27,6 +28,34 @@
   const steamState = $derived(live.steam?.state);
   const busy = $derived(live.queue.current ? 1 + live.queue.pending.length : live.queue.pending.length);
 
+  // ---- logo / tab activity ----
+  const filling = $derived(!!live.queue.current);
+  // PCs pulling from the cache: average LAN throughput over the last 3 s above ~2 Mbps.
+  const serving = $derived.by(() => {
+    const recent = live.stats.slice(-3);
+    return recent.length > 0 && recent.reduce((s, p) => s + p.lan, 0) / recent.length > 250_000;
+  });
+  const offline = $derived(!live.connected || (steamState !== undefined && steamState !== 'online'));
+  const activityLabel = $derived(
+    [
+      filling && live.queue.current ? `Downloading ${live.queue.current.name}` : null,
+      serving ? 'Serving PCs from the cache' : null,
+      offline ? (live.connected ? 'Steam not connected' : 'Server unreachable') : null,
+    ]
+      .filter(Boolean)
+      .join(' · ') || 'Idle',
+  );
+
+  $effect(() => {
+    void setFaviconBadge(steamState === 'error' || (live.steam && !live.connected) ? 'problem' : filling || serving ? 'busy' : null);
+  });
+  $effect(() => {
+    const p = live.progress;
+    const cur = live.queue.current;
+    document.title =
+      cur && p && p.bytesTotal ? `${Math.floor((p.bytesDone / p.bytesTotal) * 100)}% · ${cur.name} · Condenser` : cur ? `${cur.name} · Condenser` : 'Condenser';
+  });
+
   onMount(() => live.start());
   onDestroy(() => live.stop());
 </script>
@@ -34,7 +63,9 @@
 <div class="mx-auto flex min-h-screen max-w-6xl flex-col px-4 pb-10 sm:px-6">
   <header class="flex items-center justify-between gap-4 py-5">
     <div class="flex items-center gap-2.5">
-      <Logo class="size-9 shrink-0 rounded-[9px] shadow-sm shadow-sky-900/20" />
+      <span title={activityLabel}>
+        <Logo class="size-9 shrink-0 rounded-[9px] shadow-sm shadow-sky-900/20" {filling} {serving} offline={offline && steamState !== 'logged_out'} />
+      </span>
       <div>
         <h1 class="text-base font-semibold leading-tight">Condenser</h1>
         <p class="text-xs text-zinc-500 max-sm:hidden">Game cache for your LAN</p>
