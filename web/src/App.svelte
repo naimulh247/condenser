@@ -22,7 +22,16 @@
   const fromHash = location.hash.slice(1) as Tab;
   let tab = $state<Tab>(tabs.some((t) => t.id === fromHash) ? fromHash : 'games');
   $effect(() => {
-    history.replaceState(null, '', `#${tab}`);
+    if (location.hash !== `#${tab}`) history.replaceState(null, '', `#${tab}`);
+  });
+  // Links like #stats and the back/forward buttons switch tabs too.
+  onMount(() => {
+    const onHash = () => {
+      const h = location.hash.slice(1) as Tab;
+      if (tabs.some((t) => t.id === h)) tab = h;
+    };
+    addEventListener('hashchange', onHash);
+    return () => removeEventListener('hashchange', onHash);
   });
 
   const steamState = $derived(live.steam?.state);
@@ -98,7 +107,7 @@
           class="-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors {tab === t.id
             ? 'border-sky-600 text-zinc-900 dark:text-white'
             : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'}"
-          onclick={() => (tab = t.id)}
+          onclick={() => (location.hash = t.id)}
         >
           {t.label}
           {#if t.id === 'activity' && busy}
