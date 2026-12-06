@@ -11,6 +11,7 @@ import { metricsHistory, prune, RANGES, startMetrics, topGames, type RangeKey } 
 import { netcacheStatus, networkApps, startNetcache, unknownNetworkDepots } from './netcache.ts';
 import { purgeApp, purgeStatus, purgeSupport } from './purge.ts';
 import { gameDetail } from './gamedetail.ts';
+import { IPV4, setClientName } from './clients.ts';
 import { queue } from './queue.ts';
 import { clock } from './schedule.ts';
 import { cacheStats, ownIps, resetCacheStats, startStats, statsSnapshot } from './stats.ts';
@@ -72,6 +73,15 @@ app.get('/api/status', async () => {
 app.get('/api/stats', async () => statsSnapshot());
 
 app.get('/api/cache-stats', async () => cacheStats());
+
+/** Name a PC (empty name clears it). */
+app.put<{ Params: { ip: string }; Body: { name: string } }>('/api/clients/:ip/name', {
+  schema: { body: { type: 'object', required: ['name'], properties: { name: { type: 'string', maxLength: 40 } } } },
+}, async (req, reply) => {
+  if (!IPV4.test(req.params.ip)) return reply.code(400).send({ error: 'Not an IPv4 address' });
+  setClientName(req.params.ip, req.body.name);
+  return { ok: true };
+});
 
 app.post('/api/cache-stats/reset', async () => {
   resetCacheStats();

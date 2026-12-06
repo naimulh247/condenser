@@ -145,7 +145,7 @@ export interface GameDetail {
     upToDate?: boolean | null;
   }[];
   totals: { servedBytes: number; storedBytes: number; outdated: number };
-  clients: string[];
+  clients: { ip: string; name: string | null }[];
   /** Bytes served to PCs per day, oldest first, starting at `first`. */
   trend: { first: number; days: number[] };
   runs: Run[];
@@ -254,6 +254,7 @@ export const api = {
     if (opts.limit) q.set('limit', String(opts.limit));
     return call<RunsPage>('GET', `/api/runs?${q}`);
   },
+  renameClient: (ip: string, name: string) => call('PUT', `/api/clients/${ip}/name`, { name }),
   game: (appId: number) => call<GameDetail>('GET', `/api/games/${appId}`),
   metrics: (range: MetricsRange) => call<MetricsHistory>('GET', `/api/metrics?range=${range}`),
   topGames: (range: MetricsRange) => call<TopGames>('GET', `/api/metrics/games?range=${range}`),
@@ -332,7 +333,8 @@ export interface CacheStats {
   lan: Counters;
   all: Counters;
   days: (Counters & { date: string })[];
-  clients: (Counters & { ip: string; name: string | null; firstSeen: number; lastSeen: number })[];
+  /** name = your custom name, else AdGuard reverse DNS; customName = only yours. */
+  clients: (Counters & { ip: string; name: string | null; customName: string | null; firstSeen: number; lastSeen: number })[];
 }
 
 export interface NetworkInfo {

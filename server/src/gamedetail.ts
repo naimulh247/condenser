@@ -1,5 +1,6 @@
 /** Everything Condenser knows about one game, for the detail panel. */
 import { db } from './db.ts';
+import { customName } from './clients.ts';
 import { steam } from './steam.ts';
 
 const DAY = 86_400_000;
@@ -121,7 +122,7 @@ export async function gameDetail(appId: number) {
       storedBytes: list.reduce((s, d) => s + d.storedBytes, 0),
       outdated: list.filter((d) => d.upToDate === false).length,
     },
-    clients: [...clients],
+    clients: [...clients].map((ip) => ({ ip, name: customName(ip) })),
     trend: { first, days: trend },
     runs,
   };

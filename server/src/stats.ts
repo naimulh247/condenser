@@ -21,6 +21,7 @@ import { kv } from './db.ts';
 import { bus } from './events.ts';
 import { PREFILL_REFERER } from './prefill.ts';
 import { flushMetrics, recordSample } from './metrics.ts';
+import { customName } from './clients.ts';
 
 export interface StatPoint {
   t: number;
@@ -337,7 +338,7 @@ export async function cacheStats() {
     Object.entries(saved.clients)
       .sort((a, b) => b[1].hitBytes + b[1].missBytes - (a[1].hitBytes + a[1].missBytes))
       .slice(0, 50)
-      .map(async ([ip, c]) => ({ ip, name: await clientName(ip), ...c })),
+      .map(async ([ip, c]) => ({ ip, name: customName(ip) ?? (await clientName(ip)), customName: customName(ip), ...c })),
   );
   return {
     since: saved.since,

@@ -182,8 +182,10 @@
           <section>
             <h3 class="text-xs font-medium uppercase tracking-wide text-zinc-500">Downloaded by</h3>
             <div class="mt-2 flex flex-wrap gap-1.5">
-              {#each data.clients as ip (ip)}
-                <span class="rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-xs dark:bg-zinc-800">{ip}</span>
+              {#each data.clients as c (c.ip)}
+                <span class="rounded-md bg-zinc-100 px-2 py-0.5 text-xs dark:bg-zinc-800" title={c.ip}>
+                  {#if c.name}{c.name}{:else}<span class="font-mono">{c.ip}</span>{/if}
+                </span>
               {/each}
             </div>
           </section>

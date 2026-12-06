@@ -15,10 +15,29 @@
   import Throughput from './Throughput.svelte';
   import HistoryBars from './HistoryBars.svelte';
   import TopGames from './TopGames.svelte';
+  import { toasts } from '../lib/toast.svelte';
 
   let stats = $state<CacheStats | null>(null);
   let net = $state<NetworkInfo | null>(null);
   let confirmReset = $state(false);
+
+  // ---- rename PCs inline ----
+  let editing = $state<string | null>(null);
+  let draft = $state('');
+  async function saveName(ip: string) {
+    const name = draft.trim();
+    editing = null;
+    try {
+      await api.renameClient(ip, name);
+      await load();
+    } catch (e) {
+      toasts.push({ kind: 'error', title: "Couldn't rename that PC", body: (e as Error).message });
+    }
+  }
+  function focusSelect(node: HTMLInputElement) {
+    node.focus();
+    node.select();
+  }
 
   // ---- history range ----
   const RANGES: { id: MetricsRange; label: string; long: string; days: number }[] = [
@@ -224,8 +243,33 @@
                 {@const rate = hitRate(c)}
                 <tr>
                   <td class="px-5 py-2">
-                    <p class="font-medium">{c.name ?? c.ip}</p>
-                    {#if c.name}<p class="text-xs text-zinc-500">{c.ip}</p>{/if}
+                    {#if editing === c.ip}
+                      <form class="flex items-center gap-1" onsubmit={(e) => { e.preventDefault(); void saveName(c.ip); }}>
+                        <input
+                          class="input w-44 py-1"
+                          bind:value={draft}
+                          maxlength="40"
+                          placeholder={c.ip}
+                          aria-label="Name for {c.ip}"
+                          use:focusSelect
+                          onkeydown={(e) => e.key === 'Escape' && (editing = null)}
+                        />
+                        <button class="btn-ghost px-2 py-1 text-xs">Save</button>
+                      </form>
+                    {:else}
+                      <div class="group flex items-center gap-1.5">
+                        <p class="font-medium">{c.name ?? c.ip}</p>
+                        <button
+                          class="rounded p-0.5 text-zinc-400 opacity-60 hover:bg-zinc-100 hover:text-zinc-700 group-hover:opacity-100 focus-visible:opacity-100 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                          aria-label="Rename {c.name ?? c.ip}"
+                          title="Rename"
+                          onclick={() => { editing = c.ip; draft = c.customName ?? c.name ?? ''; }}
+                        >
+                          <svg viewBox="0 0 16 16" class="size-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M10.5 2.5l3 3L6 13H3v-3z" /></svg>
+                        </button>
+                      </div>
+                      {#if c.name}<p class="text-xs text-zinc-500">{c.ip}</p>{/if}
+                    {/if}
                   </td>
                   <td class="px-2 py-2 text-right tabular-nums">{fmtBytes(total(c))}</td>
                   <td class="px-2 py-2 text-right">
