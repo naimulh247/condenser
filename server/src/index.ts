@@ -11,6 +11,7 @@ import { metricsHistory, prune, RANGES, startMetrics, topGames, type RangeKey } 
 import { netcacheStatus, networkApps, startNetcache, unknownNetworkDepots } from './netcache.ts';
 import { purgeApp, purgeStatus, purgeSupport } from './purge.ts';
 import { gameDetail } from './gamedetail.ts';
+import { estimateSizes } from './estimate.ts';
 import { sendWebhook, startNotifier } from './notifier.ts';
 import { IPV4, setClientName } from './clients.ts';
 import { queue } from './queue.ts';
@@ -352,6 +353,11 @@ app.post<{ Body: { url?: string } }>('/api/notify/test', async (req, reply) => {
     return reply.code(502).send({ error: (err as Error).message });
   }
 });
+
+/** Estimated download sizes for library games (null = unknown / Steam offline). */
+app.post<{ Body: { appIds: number[] } }>('/api/estimate', {
+  schema: { body: { type: 'object', required: ['appIds'], properties: { appIds: { type: 'array', items: { type: 'integer' }, maxItems: 200 } } } },
+}, async (req) => ({ sizes: await estimateSizes(req.body.appIds) }));
 
 app.post('/api/check-now', async () => {
   fullCheck();

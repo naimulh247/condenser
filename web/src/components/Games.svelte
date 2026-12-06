@@ -58,6 +58,44 @@
   );
   const onNetworkSize = $derived(onNetwork.reduce((s, a) => s + a.network!.storedBytes, 0));
 
+  // ---- sizes + space check for library cards ----
+  let sizes = $state<Record<number, number | null>>({});
+  let confirmAdd = $state<number | null>(null);
+  $effect(() => {
+    const ids = library.slice(0, limit).map((a) => a.appId).filter((id) => !(id in sizes));
+    if (!ids.length) return;
+    const t = setTimeout(() => {
+      api.estimate(ids.slice(0, 200)).then((r) => (sizes = { ...sizes, ...r.sizes })).catch(() => {});
+    }, 250);
+    return () => clearTimeout(t);
+  });
+
+  /** Why adding this game is a problem for space, if it is. */
+  function spaceIssue(id: number): { level: 'soft' | 'hard'; text: string } | null {
+    const size = sizes[id];
+    const d = live.status?.disk;
+    if (!size || !d) return null;
+    if (size > d.free) return { level: 'hard', text: `Needs ~${fmtBytes(size)} but only ${fmtBytes(d.free)} is free on the disk.` };
+    const c = d.cache;
+    if (c?.limit && size > c.limit - c.bytes)
+      return { level: 'soft', text: `~${fmtBytes(size)} won't fit in the cache's free space (${fmtBytes(Math.max(0, c.limit - c.bytes))}). LANCache will remove the least recently used games to make room.` };
+    return null;
+  }
+
+  function addFromLibrary(app: LibraryApp) {
+    const issue = spaceIssue(app.appId);
+    if (issue && confirmAdd !== app.appId) {
+      confirmAdd = app.appId;
+      setTimeout(() => {
+        if (confirmAdd === app.appId) confirmAdd = null;
+      }, 6000);
+      return;
+    }
+    confirmAdd = null;
+    if (issue) toasts.push({ kind: 'warn', title: `Adding ${app.name} anyway`, body: issue.text });
+    void setSelected(app, true);
+  }
+
   const library = $derived.by(() => {
     const q = query.trim().toLowerCase();
     return apps
@@ -361,21 +399,27 @@
 
   <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
     {#each library.slice(0, limit) as app (app.appId)}
+      {@const issue = confirmAdd === app.appId ? spaceIssue(app.appId) : null}
       <div class="card flex items-center gap-3 p-2.5 pr-3">
         {@render capsule(app, 'h-[38px] w-[100px]')}
         <div class="min-w-0 flex-1">
           <button class="block max-w-full truncate text-left text-sm font-medium hover:text-sky-600 hover:underline" title={app.name} onclick={() => detail.open(app.appId)}>{app.name}</button>
           <p class="truncate text-xs text-zinc-500">
-            {app.playtimeMinutes ? `${hours(app.playtimeMinutes)} played` : 'Never played'}{app.lastPlayed ? ` · ${fmtAgo(app.lastPlayed)}` : ''}
+            {#if sizes[app.appId]}<span class="font-medium text-zinc-700 dark:text-zinc-300">{fmtBytes(sizes[app.appId])}</span>{' · '}{/if}{app.playtimeMinutes ? `${hours(app.playtimeMinutes)} played` : 'Never played'}{app.lastPlayed ? ` · ${fmtAgo(app.lastPlayed)}` : ''}
           </p>
         </div>
         <button
-          class="btn shrink-0 border border-sky-600/30 px-2.5 py-1 text-xs text-sky-700 hover:bg-sky-600 hover:text-white dark:text-sky-400"
+          class="btn shrink-0 px-2.5 py-1 text-xs {issue
+            ? issue.level === 'hard'
+              ? 'bg-red-600 text-white hover:bg-red-500'
+              : 'bg-amber-500 text-white hover:bg-amber-400'
+            : 'border border-sky-600/30 text-sky-700 hover:bg-sky-600 hover:text-white dark:text-sky-400'}"
           disabled={pending.has(app.appId)}
-          onclick={() => setSelected(app, true)}
-          aria-label="Cache {app.name}"
+          onclick={() => addFromLibrary(app)}
+          aria-label={issue ? `Add ${app.name} anyway: ${issue.text}` : `Cache ${app.name}`}
+          title={issue?.text ?? (sizes[app.appId] ? `About ${fmtBytes(sizes[app.appId])} for your OS and languages` : '')}
         >
-          {pending.has(app.appId) ? 'Adding…' : '+ Cache'}
+          {pending.has(app.appId) ? 'Adding…' : issue ? 'Add anyway?' : '+ Cache'}
         </button>
       </div>
     {/each}

@@ -258,6 +258,7 @@ export const api = {
     return call<RunsPage>('GET', `/api/runs?${q}`);
   },
   testWebhook: (url?: string) => call<{ ok: boolean }>('POST', '/api/notify/test', { url }),
+  estimate: (appIds: number[]) => call<{ sizes: Record<number, number | null> }>('POST', '/api/estimate', { appIds }),
   renameClient: (ip: string, name: string) => call('PUT', `/api/clients/${ip}/name`, { name }),
   game: (appId: number) => call<GameDetail>('GET', `/api/games/${appId}`),
   metrics: (range: MetricsRange) => call<MetricsHistory>('GET', `/api/metrics?range=${range}`),

@@ -66,7 +66,7 @@ export interface Progress {
 }
 
 /** Minimal shape of the bits of appinfo we read. */
-interface DepotInfo {
+export interface DepotInfo {
   config?: { oslist?: string; osarch?: string; language?: string; lowviolence?: string };
   manifests?: { public?: string | { gid: string; size?: string; download?: string } };
   encryptedmanifests?: unknown;
@@ -102,7 +102,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
   ]);
 }
 
-function depotWanted(d: DepotInfo, s: Settings): string | null {
+export function depotWanted(d: DepotInfo, s: Settings): string | null {
   const c = d.config ?? {};
   if (c.oslist && !c.oslist.split(',').some((os) => s.os.includes(os.trim()))) return `os ${c.oslist}`;
   if (c.osarch === '32' && !s.include32bit) return '32-bit';
