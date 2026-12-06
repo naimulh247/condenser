@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fmtAgo, fmtBytes, type TopGames } from '../lib/api';
+  import { detail } from '../lib/detail.svelte';
 
   /** Which games PCs downloaded through the cache in the selected range, most cache hits first. */
   let { data, rangeLabel }: { data: TopGames | null; rangeLabel: string } = $props();
@@ -57,7 +58,7 @@
 
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
-              <p class="truncate text-sm font-medium" title={g.name}>{g.name}</p>
+              <button class="truncate text-left text-sm font-medium hover:text-sky-600 hover:underline" title={g.name} onclick={() => detail.open(g.appId)}>{g.name}</button>
               {#if g.autoUpdated}
                 <span class="shrink-0 rounded-full bg-sky-50 px-1.5 text-[10px] font-medium text-sky-700 dark:bg-sky-950 dark:text-sky-300" title="On the auto-update list">auto</span>
               {/if}

@@ -126,6 +126,31 @@ export interface Run {
 
 export type RunFilter = 'all' | 'downloads' | 'problems';
 
+export interface GameDetail {
+  appId: number;
+  name: string;
+  app: { selected: boolean; status: AppStatus; sizeBytes: number | null; lastError: string | null; checkedAt: number | null; cachedAt: number | null } | null;
+  /** Whether current versions were compared against Steam (needs a login). */
+  steamChecked: boolean;
+  depots: {
+    depotId: number;
+    cachedManifest: string | null;
+    cachedAt: number | null;
+    sizeBytes: number | null;
+    servedBytes: number;
+    storedBytes: number;
+    clients: string[];
+    lastSeen: number | null;
+    currentManifest?: string | null;
+    upToDate?: boolean | null;
+  }[];
+  totals: { servedBytes: number; storedBytes: number; outdated: number };
+  clients: string[];
+  /** Bytes served to PCs per day, oldest first, starting at `first`. */
+  trend: { first: number; days: number[] };
+  runs: Run[];
+}
+
 export interface RunDay {
   /** YYYY-MM-DD, server local time */
   day: string;
@@ -229,6 +254,7 @@ export const api = {
     if (opts.limit) q.set('limit', String(opts.limit));
     return call<RunsPage>('GET', `/api/runs?${q}`);
   },
+  game: (appId: number) => call<GameDetail>('GET', `/api/games/${appId}`),
   metrics: (range: MetricsRange) => call<MetricsHistory>('GET', `/api/metrics?range=${range}`),
   topGames: (range: MetricsRange) => call<TopGames>('GET', `/api/metrics/games?range=${range}`),
   library: (refresh = false) =>

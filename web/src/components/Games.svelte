@@ -3,6 +3,7 @@
   import { live } from '../lib/live.svelte';
   import StatusBadge from './StatusBadge.svelte';
   import { toasts } from '../lib/toast.svelte';
+  import { detail } from '../lib/detail.svelte';
 
   type Sort = 'recent' | 'playtime' | 'name';
 
@@ -185,7 +186,7 @@
 
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-2">
-            <p class="truncate font-medium">{app.name}</p>
+            <button class="truncate text-left font-medium hover:text-sky-600 hover:underline focus-visible:underline" onclick={() => detail.open(app.appId)} title="Details">{app.name}</button>
             <StatusBadge status={app.status} />
           </div>
 
@@ -283,7 +284,7 @@
             {@render capsule(app, 'h-[45px] w-[120px] max-sm:hidden')}
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-2">
-                <p class="truncate font-medium">{app.name}</p>
+                <button class="truncate text-left font-medium hover:text-sky-600 hover:underline focus-visible:underline" onclick={() => detail.open(app.appId)} title="Details">{app.name}</button>
                 <span class="inline-flex shrink-0 items-center rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700 dark:bg-violet-950 dark:text-violet-300">
                   On network
                 </span>
@@ -363,7 +364,7 @@
       <div class="card flex items-center gap-3 p-2.5 pr-3">
         {@render capsule(app, 'h-[38px] w-[100px]')}
         <div class="min-w-0 flex-1">
-          <p class="truncate text-sm font-medium" title={app.name}>{app.name}</p>
+          <button class="block max-w-full truncate text-left text-sm font-medium hover:text-sky-600 hover:underline" title={app.name} onclick={() => detail.open(app.appId)}>{app.name}</button>
           <p class="truncate text-xs text-zinc-500">
             {app.playtimeMinutes ? `${hours(app.playtimeMinutes)} played` : 'Never played'}{app.lastPlayed ? ` · ${fmtAgo(app.lastPlayed)}` : ''}
           </p>

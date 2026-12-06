@@ -10,6 +10,7 @@ import { checkDns, checkLancache, diskUsage, startCacheMeasure } from './health.
 import { metricsHistory, prune, RANGES, startMetrics, topGames, type RangeKey } from './metrics.ts';
 import { netcacheStatus, networkApps, startNetcache, unknownNetworkDepots } from './netcache.ts';
 import { purgeApp, purgeStatus, purgeSupport } from './purge.ts';
+import { gameDetail } from './gamedetail.ts';
 import { queue } from './queue.ts';
 import { clock } from './schedule.ts';
 import { cacheStats, ownIps, resetCacheStats, startStats, statsSnapshot } from './stats.ts';
@@ -321,6 +322,12 @@ app.post<{ Params: { appId: string } }>('/api/purge/:appId', async (req, reply) 
   if (purgeStatus()) return reply.code(409).send({ error: `Already deleting ${purgeStatus()!.name}` });
   purgeApp(id).catch((err) => bus.log('error', `Delete from cache failed: ${(err as Error).message}`));
   return reply.code(202).send({ started: true });
+});
+
+app.get<{ Params: { appId: string } }>('/api/games/:appId', async (req, reply) => {
+  const id = Number(req.params.appId);
+  if (!Number.isInteger(id) || id <= 0) return reply.code(400).send({ error: 'Bad app id' });
+  return gameDetail(id);
 });
 
 app.post('/api/check-now', async () => {
