@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, fmtBytes, fmtMbps } from '../lib/api';
+  import { api, fmtBytes, fmtMbps, fmtTime } from '../lib/api';
   import { live } from '../lib/live.svelte';
   import RunHistory from './RunHistory.svelte';
 
@@ -57,7 +57,16 @@
           </dl>
         {/if}
       {:else}
-        <p class="mt-3 text-sm text-zinc-500">Idle. New Steam builds of your selected games are picked up automatically.</p>
+        {#if live.queue.waitingUntil}
+          <div class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-zinc-50 px-3 py-2.5 text-sm dark:bg-zinc-950/60">
+            <p class="text-zinc-600 dark:text-zinc-400">
+              Waiting for the download window, which opens at <span class="font-medium text-zinc-900 dark:text-zinc-100">{fmtTime(live.queue.waitingUntil)}</span>.
+            </p>
+            <button class="btn-ghost text-xs" onclick={() => api.prefill(live.queue.pending.map((q) => q.appId))}>Download all now</button>
+          </div>
+        {:else}
+          <p class="mt-3 text-sm text-zinc-500">Idle. New Steam builds of your selected games are picked up automatically.</p>
+        {/if}
       {/if}
 
       {#if live.queue.pending.length}
@@ -65,8 +74,11 @@
         <ul class="mt-2 divide-y divide-zinc-100 text-sm dark:divide-zinc-800">
           {#each live.queue.pending as q (q.appId)}
             <li class="flex items-center justify-between py-1.5">
-              <span class="truncate">{q.name} <span class="text-xs text-zinc-500">· {q.reason}</span></span>
-              <button class="btn-ghost px-2 py-0.5 text-xs" onclick={() => api.cancel(q.appId)}>Remove</button>
+              <span class="truncate">{q.name}<span class="ml-1.5 text-xs text-zinc-500">· {q.waiting ? 'waits for download window' : q.reason}</span></span>
+              <span class="flex shrink-0 gap-1">
+                {#if q.waiting}<button class="btn-ghost px-2 py-0.5 text-xs" onclick={() => api.prefill([q.appId])}>Download now</button>{/if}
+                <button class="btn-ghost px-2 py-0.5 text-xs" onclick={() => api.cancel(q.appId)}>Remove</button>
+              </span>
             </li>
           {/each}
         </ul>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, fmtAgo, fmtBytes, fmtMbps, type LibraryApp, type LibraryResponse } from '../lib/api';
+  import { api, fmtAgo, fmtBytes, fmtMbps, fmtTime, type LibraryApp, type LibraryResponse } from '../lib/api';
   import { live } from '../lib/live.svelte';
   import StatusBadge from './StatusBadge.svelte';
   import { toasts } from '../lib/toast.svelte';
@@ -129,6 +129,7 @@
   const art = (id: number) => `https://cdn.cloudflare.steamstatic.com/steam/apps/${id}/capsule_184x69.jpg`;
   const progressFor = (id: number) => (live.progress?.appId === id ? live.progress : null);
   const hours = (m: number) => (m < 60 ? `${m}m` : `${Math.round(m / 60).toLocaleString()}h`);
+  const waitingFor = (id: number) => !!live.queue.pending.find((q) => q.appId === id)?.waiting;
   const pcs = (n: number) => `${n} PC${n === 1 ? '' : 's'}`;
 </script>
 
@@ -203,6 +204,7 @@
           {:else}
             <p class="mt-0.5 truncate text-xs text-zinc-500">
               {#if app.lastError}<span class="text-red-600 dark:text-red-400">{app.lastError}</span>
+              {:else if app.status === 'queued' && waitingFor(app.appId)}Waits for the download window (opens {fmtTime(live.queue.waitingUntil ?? Date.now())})
               {:else if app.status === 'queued'}Waiting in queue…
               {:else if app.cachedAt}{fmtBytes(app.sizeBytes)} · updated {fmtAgo(app.cachedAt)} · checked {fmtAgo(app.checkedAt)}{#if app.network}{` · served ${fmtBytes(app.network.servedBytes)} to ${pcs(app.network.clients)}`}{/if}
               {:else}Waiting for first download{/if}
@@ -235,6 +237,9 @@
             </div>
           {:else}
             {#if busy}
+              {#if waitingFor(app.appId)}
+                <button class="btn-ghost px-2 py-1 text-xs" onclick={() => api.prefill([app.appId])} title="Ignore the download window for this game">Download now</button>
+              {/if}
               <button class="btn-ghost px-2 py-1 text-xs" onclick={() => api.cancel(app.appId)}>Cancel</button>
             {:else}
               <button class="btn-ghost px-2 py-1 text-xs" onclick={() => api.prefill([app.appId])} title="Check for a new build and download it now">

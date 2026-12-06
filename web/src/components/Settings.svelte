@@ -48,6 +48,26 @@
   ];
   let retentionMsg = $state<string | null>(null);
 
+  // ---- download schedule & speed ----
+  let scheduleMsg = $state<{ ok: boolean; text: string } | null>(null);
+  async function saveSchedule(e: SubmitEvent) {
+    e.preventDefault();
+    if (!s) return;
+    try {
+      const next = await api.saveSettings({
+        scheduleEnabled: s.scheduleEnabled,
+        scheduleStart: s.scheduleStart,
+        scheduleEnd: s.scheduleEnd,
+        bandwidthMbps: Math.max(0, Math.round(Number(s.bandwidthMbps) || 0)),
+      });
+      s = { ...s, ...next };
+      scheduleMsg = { ok: true, text: 'Saved' };
+    } catch (err) {
+      scheduleMsg = { ok: false, text: (err as Error).message };
+    }
+    setTimeout(() => (scheduleMsg = null), 2500);
+  }
+
   async function setRetention(e: Event) {
     if (!s) return;
     const select = e.currentTarget as HTMLSelectElement;
@@ -115,6 +135,46 @@
   </form>
 
   <div class="space-y-5">
+  <form class="card space-y-4 p-5 text-sm" onsubmit={saveSchedule}>
+    <div>
+      <h2 class="font-semibold">Download schedule &amp; speed</h2>
+      <p class="mt-1 text-xs text-zinc-500">
+        Keep prefills from competing with your internet during the day. "Download now" on a game always ignores the schedule.
+      </p>
+    </div>
+    {#if s}
+      <fieldset class="space-y-2">
+        <legend class="sr-only">When to download</legend>
+        <label class="flex items-center gap-2">
+          <input type="radio" name="schedule" class="accent-sky-600" checked={!s.scheduleEnabled} onchange={() => (s!.scheduleEnabled = false)} />
+          Any time
+        </label>
+        <label class="flex flex-wrap items-center gap-2">
+          <input type="radio" name="schedule" class="accent-sky-600" checked={s.scheduleEnabled} onchange={() => (s!.scheduleEnabled = true)} />
+          Only between
+          <input type="time" class="input w-auto py-1" bind:value={s.scheduleStart} disabled={!s.scheduleEnabled} aria-label="Window starts" required />
+          and
+          <input type="time" class="input w-auto py-1" bind:value={s.scheduleEnd} disabled={!s.scheduleEnabled} aria-label="Window ends" required />
+        </label>
+        {#if s.serverClock}
+          <p class="pl-6 text-xs text-zinc-500">Server time is {s.serverClock} (set TZ in .env). A job still running when the window closes pauses and resumes next time.</p>
+        {/if}
+      </fieldset>
+
+      <label class="flex flex-wrap items-center gap-2">
+        <span class="text-zinc-600 dark:text-zinc-400">Speed limit</span>
+        <input type="number" class="input w-28 py-1" min="0" step="10" bind:value={s.bandwidthMbps} aria-describedby="bw-hint" />
+        <span class="text-zinc-500">Mbit/s</span>
+      </label>
+      <p id="bw-hint" class="-mt-2 text-xs text-zinc-500">0 = no limit. Only affects prefills; PCs downloading from the cache aren't limited.</p>
+
+      <div class="flex items-center gap-3">
+        <button class="btn-primary">Save</button>
+        {#if scheduleMsg}<span class="text-xs {scheduleMsg.ok ? 'text-emerald-600' : 'text-red-600'}">{scheduleMsg.text}</span>{/if}
+      </div>
+    {/if}
+  </form>
+
   <section class="card space-y-3 p-5 text-sm">
     <div>
       <h2 class="font-semibold">Stats &amp; history</h2>

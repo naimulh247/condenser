@@ -100,6 +100,12 @@ export interface Settings {
   concurrency: number;
   /** How long to keep metrics and Activity history. */
   retentionDays: number;
+  /** Only run automatic prefills inside this daily window (server time). Manual "Download now" ignores it. */
+  scheduleEnabled: boolean;
+  scheduleStart: string; // "HH:MM"
+  scheduleEnd: string; // "HH:MM"
+  /** Prefill speed limit in Mbit/s; 0 = unlimited. */
+  bandwidthMbps: number;
 }
 
 export const defaultSettings: Settings = {
@@ -108,6 +114,10 @@ export const defaultSettings: Settings = {
   include32bit: false,
   concurrency: 32,
   retentionDays: 90,
+  scheduleEnabled: false,
+  scheduleStart: '01:00',
+  scheduleEnd: '07:00',
+  bandwidthMbps: 0,
 };
 
 export function getSettings(): Settings {

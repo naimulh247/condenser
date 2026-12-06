@@ -1,6 +1,7 @@
 import { db, type AppRow } from './db.ts';
 import { bus } from './events.ts';
 import { planApp, prefillApp, type Progress } from './prefill.ts';
+import { inWindow, MIN, msUntil, nextWindowStart } from './schedule.ts';
 import { steam } from './steam.ts';
 
 export type Reason = 'manual' | 'update' | 'scheduled' | 'selected';
@@ -13,8 +14,27 @@ interface QueueItem {
 
 class PrefillQueue {
   private items: QueueItem[] = [];
-  private current: { appId: number; name: string; reason: Reason; abort: AbortController; progress: Progress | null } | null = null;
+  private current: { appId: number; name: string; reason: Reason; abort: AbortController; progress: Progress | null; pausing?: boolean } | null = null;
   private running = false;
+  /** When automatic jobs are held for the download window: when it next opens. */
+  private waitingUntil: number | null = null;
+  private wakeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    // Close of the download window: pause a running automatic job (it resumes later, mostly as cache hits).
+    setInterval(() => {
+      const c = this.current;
+      if (c && c.reason !== 'manual' && !c.pausing && !inWindow()) {
+        c.pausing = true;
+        c.abort.abort(new Error('Outside download window'));
+      }
+    }, 30_000).unref();
+  }
+
+  /** Manual runs ignore the download window. */
+  private allowed(item: QueueItem) {
+    return item.reason === 'manual' || inWindow();
+  }
 
   snapshot() {
     return {
@@ -24,14 +44,24 @@ class PrefillQueue {
         reason: this.current.reason,
         progress: this.current.progress,
       },
-      pending: this.items.map((i) => ({ ...i, name: appName(i.appId) })),
+      pending: this.items.map((i) => ({ ...i, name: appName(i.appId), waiting: !this.allowed(i) })),
+      waitingUntil: this.waitingUntil,
     };
   }
 
   enqueue(appIds: number[], reason: Reason) {
     let added = 0;
     for (const appId of appIds) {
-      if (this.current?.appId === appId || this.items.some((i) => i.appId === appId)) continue;
+      if (this.current?.appId === appId) continue;
+      const existing = this.items.find((i) => i.appId === appId);
+      if (existing) {
+        // "Download now" on something waiting for the window: promote it.
+        if (reason === 'manual' && existing.reason !== 'manual') {
+          existing.reason = 'manual';
+          added++;
+        }
+        continue;
+      }
       this.items.push({ appId, reason, queuedAt: Date.now() });
       setStatus(appId, 'queued');
       added++;
@@ -63,15 +93,27 @@ class PrefillQueue {
     this.running = true;
     try {
       while (this.items.length) {
+        const idx = this.items.findIndex((i) => this.allowed(i));
+        if (idx < 0) {
+          // Everything left waits for the download window; re-check at least every minute (settings may change).
+          const opens = nextWindowStart();
+          this.waitingUntil = opens.getTime();
+          if (this.wakeTimer) clearTimeout(this.wakeTimer);
+          this.wakeTimer = setTimeout(() => void this.drain(), Math.min(msUntil(opens) + 1000, MIN));
+          this.wakeTimer.unref?.();
+          return;
+        }
+        this.waitingUntil = null;
         try {
           await steam.waitOnline(5 * 60_000);
         } catch {
           bus.log('warn', 'Prefill queue paused: Steam is not logged in');
           return; // drain() is called again on next enqueue / login
         }
-        const item = this.items.shift()!;
+        const [item] = this.items.splice(this.items.findIndex((i) => this.allowed(i)), 1);
         await this.runOne(item);
       }
+      this.waitingUntil = null;
     } finally {
       this.running = false;
       this.current = null;
@@ -157,7 +199,13 @@ class PrefillQueue {
       }
     } catch (err) {
       const msg = (err as Error).message;
-      if (abort.signal.aborted) {
+      if (abort.signal.aborted && this.current.pausing) {
+        // Window closed: requeue at the front, no history row (it isn't finished or cancelled).
+        db.prepare('DELETE FROM runs WHERE id = ?').run(runId);
+        this.items.unshift(item);
+        setStatus(appId, 'queued');
+        bus.log('info', `${this.current.name}: paused until the download window opens (${nextWindowStart().toTimeString().slice(0, 5)})`);
+      } else if (abort.signal.aborted) {
         restoreStatus(appId);
         finishRun('cancelled', this.current.progress ?? {});
         bus.log('info', `${this.current.name}: cancelled`);
@@ -171,9 +219,10 @@ class PrefillQueue {
     }
   }
 
-  /** Kick the queue after login. */
+  /** Kick the queue after login, or after the schedule settings change. */
   resume() {
     void this.drain();
+    this.publish();
   }
 }
 

@@ -11,6 +11,7 @@ import { metricsHistory, prune, RANGES, startMetrics, topGames, type RangeKey } 
 import { netcacheStatus, networkApps, startNetcache, unknownNetworkDepots } from './netcache.ts';
 import { purgeApp, purgeStatus, purgeSupport } from './purge.ts';
 import { queue } from './queue.ts';
+import { clock } from './schedule.ts';
 import { cacheStats, ownIps, resetCacheStats, startStats, statsSnapshot } from './stats.ts';
 import { checkUpstream } from './health.ts';
 import { steam } from './steam.ts';
@@ -342,7 +343,7 @@ app.post<{ Params: { appId: string } }>('/api/prefill/:appId/reset', async (req)
 });
 
 // ---------- settings ----------
-app.get('/api/settings', async () => getSettings());
+app.get('/api/settings', async () => ({ ...getSettings(), serverClock: clock() }));
 
 app.put<{ Body: Partial<Settings> }>('/api/settings', {
   schema: {
@@ -354,6 +355,10 @@ app.put<{ Body: Partial<Settings> }>('/api/settings', {
         include32bit: { type: 'boolean' },
         concurrency: { type: 'integer', minimum: 1, maximum: 128 },
         retentionDays: { enum: [7, 30, 90, 180, 365] },
+        scheduleEnabled: { type: 'boolean' },
+        scheduleStart: { type: 'string', pattern: '^([01]?\\d|2[0-3]):[0-5]\\d$' },
+        scheduleEnd: { type: 'string', pattern: '^([01]?\\d|2[0-3]):[0-5]\\d$' },
+        bandwidthMbps: { type: 'integer', minimum: 0, maximum: 100000 },
       },
       additionalProperties: false,
     },
@@ -362,6 +367,7 @@ app.put<{ Body: Partial<Settings> }>('/api/settings', {
   const next = { ...defaultSettings, ...getSettings(), ...req.body };
   kv.setJson('settings', next);
   if (req.body.retentionDays !== undefined) prune();
+  if (req.body.scheduleEnabled !== undefined || req.body.scheduleStart || req.body.scheduleEnd) queue.resume();
   return next;
 });
 

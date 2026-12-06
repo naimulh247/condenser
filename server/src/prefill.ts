@@ -18,6 +18,7 @@ import { createRequire } from 'node:module';
 import { Agent, request } from 'undici';
 import { config } from './config.ts';
 import { db, getSettings, type Settings } from './db.ts';
+import { makePacer } from './schedule.ts';
 import { steam } from './steam.ts';
 
 const require = createRequire(import.meta.url);
@@ -216,6 +217,7 @@ export async function prefillApp(
   p.phase = 'downloading';
   emit(true);
   const dispatcher = agentFor(settings.concurrency);
+  const pace = makePacer(settings.bandwidthMbps); // shared by all workers
 
   for (const { depot, chunks } of work) {
     let failedHere = 0;
@@ -224,6 +226,8 @@ export async function prefillApp(
       while (i < chunks.length) {
         signal.throwIfAborted();
         const chunk = chunks[i++];
+        await pace(chunk.size);
+        signal.throwIfAborted();
         const result = await fetchChunk(depot.depotId, chunk.sha, dispatcher, signal);
         if (result) {
           p.bytesDone += result.bytes;

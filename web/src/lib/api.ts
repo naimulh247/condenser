@@ -31,7 +31,10 @@ export interface Progress {
 
 export interface QueueSnapshot {
   current: { appId: number; name: string; reason: string; progress: Progress | null } | null;
-  pending: { appId: number; name: string; reason: string; queuedAt: number }[];
+  /** waiting = held until the download window opens. */
+  pending: { appId: number; name: string; reason: string; queuedAt: number; waiting?: boolean }[];
+  /** When everything left is waiting for the download window: when it opens. */
+  waitingUntil?: number | null;
 }
 
 export type AppStatus = 'pending' | 'queued' | 'running' | 'cached' | 'outdated' | 'error' | null;
@@ -185,6 +188,14 @@ export interface Settings {
   include32bit: boolean;
   concurrency: number;
   retentionDays: 7 | 30 | 90 | 180 | 365;
+  scheduleEnabled: boolean;
+  /** "HH:MM", server time */
+  scheduleStart: string;
+  scheduleEnd: string;
+  /** Mbit/s, 0 = unlimited */
+  bandwidthMbps: number;
+  /** Server's current "HH:MM" (read-only, for the schedule UI). */
+  serverClock?: string;
 }
 
 export interface LogLine {
@@ -238,6 +249,8 @@ export const api = {
   settings: () => call<Settings>('GET', '/api/settings'),
   saveSettings: (s: Partial<Settings>) => call<Settings>('PUT', '/api/settings', s),
 };
+
+export const fmtTime = (ts: number) => new Date(ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
 export function fmtBytes(n: number | null | undefined) {
   if (n == null) return '—';
