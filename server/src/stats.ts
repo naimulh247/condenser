@@ -20,6 +20,7 @@ import { config } from './config.ts';
 import { kv } from './db.ts';
 import { bus } from './events.ts';
 import { PREFILL_REFERER } from './prefill.ts';
+import { flushMetrics, recordSample } from './metrics.ts';
 
 export interface StatPoint {
   t: number;
@@ -210,6 +211,7 @@ function tick() {
   lastTick = now;
 
   const net = { internet: 0, lan: 0, prefill: 0 };
+  const lanTick = zero();
   const day = (saved.days[today()] ??= zero());
 
   log.read((addr, bytes, status, referer) => {
@@ -225,6 +227,7 @@ function tick() {
     net.lan += bytes;
     add(saved.lan, bytes, hit);
     add(day, bytes, hit);
+    add(lanTick, bytes, hit);
     const c = (saved.clients[addr] ??= { ...zero(), firstSeen: now, lastSeen: now });
     c.lastSeen = now;
     add(c, bytes, hit);
@@ -241,6 +244,15 @@ function tick() {
     lastDisk = cur;
   }
 
+  // Long-term history (bytes, not rates).
+  recordSample(now, {
+    ...net,
+    hitBytes: lanTick.hitBytes,
+    missBytes: lanTick.missBytes,
+    diskRead: diskRead * dt,
+    diskWrite: diskWrite * dt,
+  });
+
   const point: StatPoint = {
     t: now,
     internet: Math.round(net.internet / dt),
@@ -255,6 +267,7 @@ function tick() {
 }
 
 function persist() {
+  flushMetrics();
   if (!dirty) return;
   dirty = false;
   // Keep 30 days and the 200 most recently seen clients.

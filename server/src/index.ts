@@ -6,6 +6,7 @@ import { config } from './config.ts';
 import { db, defaultSettings, getSettings, kv, type AppRow, type Settings } from './db.ts';
 import { bus, type ServerEvent } from './events.ts';
 import { checkDns, checkLancache, diskUsage } from './health.ts';
+import { metricsHistory, prune, RANGES, startMetrics, topGames, type RangeKey } from './metrics.ts';
 import { queue } from './queue.ts';
 import { cacheStats, ownIps, resetCacheStats, startStats, statsSnapshot } from './stats.ts';
 import { checkUpstream } from './health.ts';
@@ -73,9 +74,52 @@ app.get('/api/network', async () => {
 
 app.get('/api/logs', async () => bus.logs());
 
-app.get('/api/runs', async () =>
-  db.prepare('SELECT * FROM runs ORDER BY id DESC LIMIT 100').all(),
-);
+const RUN_FILTERS = {
+  all: "status != 'running'",
+  downloads: "status = 'done'",
+  problems: "status IN ('error', 'cancelled')",
+} as const;
+
+/** Activity history, newest first, paged by id. Includes per-day totals for the days on this page. */
+app.get<{ Querystring: { before?: number; limit?: number; filter?: keyof typeof RUN_FILTERS } }>('/api/runs', {
+  schema: {
+    querystring: {
+      type: 'object',
+      properties: {
+        before: { type: 'integer', minimum: 1 },
+        limit: { type: 'integer', minimum: 1, maximum: 100, default: 30 },
+        filter: { enum: Object.keys(RUN_FILTERS), default: 'all' },
+      },
+    },
+  },
+}, async (req) => {
+  const { before, limit = 30, filter = 'all' } = req.query;
+  const where = RUN_FILTERS[filter];
+  const rows = db.prepare(
+    `SELECT * FROM runs WHERE ${where} ${before ? 'AND id < ?' : ''} ORDER BY id DESC LIMIT ?`,
+  ).all(...(before ? [before, limit + 1] : [limit + 1])) as { id: number; started_at: number }[];
+  const runs = rows.slice(0, limit);
+
+  // Totals for each local day shown (whole day, not just this page).
+  const dayKey = "date(started_at / 1000, 'unixepoch', 'localtime')";
+  const dayList = [...new Set(runs.map((r) => new Date(r.started_at).toLocaleDateString('sv')))];
+  const days = dayList.length
+    ? db.prepare(
+        `SELECT ${dayKey} AS day, COUNT(*) AS runs, SUM(bytes) AS bytes,
+                SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END) AS downloads,
+                SUM(CASE WHEN status IN ('error', 'cancelled') THEN 1 ELSE 0 END) AS problems
+         FROM runs WHERE ${where} AND ${dayKey} IN (${dayList.map(() => '?').join(',')}) GROUP BY day`,
+      ).all(...dayList)
+    : [];
+  return { runs, days, hasMore: rows.length > limit };
+});
+
+// ---------- long-term metrics ----------
+const rangeSchema = {
+  schema: { querystring: { type: 'object', properties: { range: { enum: Object.keys(RANGES), default: '7d' } } } },
+};
+app.get<{ Querystring: { range: RangeKey } }>('/api/metrics', rangeSchema, async (req) => metricsHistory(req.query.range));
+app.get<{ Querystring: { range: RangeKey } }>('/api/metrics/games', rangeSchema, async (req) => topGames(req.query.range));
 
 // ---------- SSE ----------
 app.get('/api/events', (req, reply) => {
@@ -251,6 +295,7 @@ app.put<{ Body: Partial<Settings> }>('/api/settings', {
         languages: { type: 'array', items: { type: 'string' }, minItems: 1 },
         include32bit: { type: 'boolean' },
         concurrency: { type: 'integer', minimum: 1, maximum: 128 },
+        retentionDays: { enum: [7, 30, 90, 180, 365] },
       },
       additionalProperties: false,
     },
@@ -258,6 +303,7 @@ app.put<{ Body: Partial<Settings> }>('/api/settings', {
 }, async (req) => {
   const next = { ...defaultSettings, ...getSettings(), ...req.body };
   kv.setJson('settings', next);
+  if (req.body.retentionDays !== undefined) prune();
   return next;
 });
 
@@ -273,9 +319,12 @@ if (fs.existsSync(config.webDir)) {
 // Anything left 'running'/'queued' from a previous crash is stale.
 db.exec("UPDATE apps SET status = 'outdated' WHERE status IN ('running', 'queued')");
 db.exec("UPDATE runs SET status = 'cancelled', finished_at = started_at WHERE status = 'running'");
+// Older versions logged every 15-min background check as "Up to date"; that's noise, not history.
+db.exec("DELETE FROM runs WHERE status = 'up_to_date' AND reason IN ('scheduled', 'update')");
 
 startWatcher();
 startStats();
+startMetrics();
 steam.resume();
 
 await app.listen({ host: '0.0.0.0', port: config.port });

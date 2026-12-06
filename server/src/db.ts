@@ -52,6 +52,10 @@ db.exec(`
   );
 `);
 
+if (!(db.prepare('PRAGMA table_info(runs)').all() as { name: string }[]).some((c) => c.name === 'repeats')) {
+  db.exec('ALTER TABLE runs ADD COLUMN repeats INTEGER NOT NULL DEFAULT 1');
+}
+
 export const kv = {
   get(key: string): string | undefined {
     const row = db.prepare('SELECT value FROM kv WHERE key = ?').get(key) as { value: string } | undefined;
@@ -94,6 +98,8 @@ export interface Settings {
   languages: string[];
   include32bit: boolean;
   concurrency: number;
+  /** How long to keep metrics and Activity history. */
+  retentionDays: number;
 }
 
 export const defaultSettings: Settings = {
@@ -101,6 +107,7 @@ export const defaultSettings: Settings = {
   languages: ['english'],
   include32bit: false,
   concurrency: 32,
+  retentionDays: 90,
 };
 
 export function getSettings(): Settings {

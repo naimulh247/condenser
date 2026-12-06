@@ -92,9 +92,25 @@ class PrefillQueue {
       db.prepare('INSERT INTO runs (app_id, name, reason, status, started_at) VALUES (?, ?, ?, ?, ?)')
         .run(appId, this.current.name, reason, 'running', startedAt).lastInsertRowid,
     );
-    const finishRun = (status: string, p: Partial<Progress> = {}, error?: string) =>
-      db.prepare('UPDATE runs SET status = ?, finished_at = ?, bytes = ?, chunks = ?, hits = ?, misses = ?, error = ? WHERE id = ?')
-        .run(status, Date.now(), p.bytesDone ?? 0, p.chunksDone ?? 0, p.hits ?? 0, p.misses ?? 0, error ?? null, runId);
+    const finishRun = (status: string, p: Partial<Progress> = {}, error?: string) => {
+      // Background checks that found nothing new aren't history — the status bar shows the last check.
+      if (status === 'up_to_date' && (reason === 'scheduled' || reason === 'update')) {
+        db.prepare('DELETE FROM runs WHERE id = ?').run(runId);
+        return;
+      }
+      // Same error as this app's previous run: fold it into this row (×N) instead of adding another.
+      let repeats = 1;
+      if (status === 'error') {
+        const prev = db.prepare('SELECT id, status, error, repeats FROM runs WHERE app_id = ? AND id < ? ORDER BY id DESC LIMIT 1')
+          .get(appId, runId) as { id: number; status: string; error: string | null; repeats: number } | undefined;
+        if (prev?.status === 'error' && prev.error === (error ?? null)) {
+          repeats = prev.repeats + 1;
+          db.prepare('DELETE FROM runs WHERE id = ?').run(prev.id);
+        }
+      }
+      db.prepare('UPDATE runs SET status = ?, finished_at = ?, bytes = ?, chunks = ?, hits = ?, misses = ?, error = ?, repeats = ? WHERE id = ?')
+        .run(status, Date.now(), p.bytesDone ?? 0, p.chunksDone ?? 0, p.hits ?? 0, p.misses ?? 0, error ?? null, repeats, runId);
+    };
 
     try {
       const plan = await planApp(appId);
