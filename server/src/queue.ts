@@ -1,0 +1,185 @@
+import { db, type AppRow } from './db.ts';
+import { bus } from './events.ts';
+import { planApp, prefillApp, type Progress } from './prefill.ts';
+import { steam } from './steam.ts';
+
+export type Reason = 'manual' | 'update' | 'scheduled' | 'selected';
+
+interface QueueItem {
+  appId: number;
+  reason: Reason;
+  queuedAt: number;
+}
+
+class PrefillQueue {
+  private items: QueueItem[] = [];
+  private current: { appId: number; name: string; reason: Reason; abort: AbortController; progress: Progress | null } | null = null;
+  private running = false;
+
+  snapshot() {
+    return {
+      current: this.current && {
+        appId: this.current.appId,
+        name: this.current.name,
+        reason: this.current.reason,
+        progress: this.current.progress,
+      },
+      pending: this.items.map((i) => ({ ...i, name: appName(i.appId) })),
+    };
+  }
+
+  enqueue(appIds: number[], reason: Reason) {
+    let added = 0;
+    for (const appId of appIds) {
+      if (this.current?.appId === appId || this.items.some((i) => i.appId === appId)) continue;
+      this.items.push({ appId, reason, queuedAt: Date.now() });
+      setStatus(appId, 'queued');
+      added++;
+    }
+    if (added) {
+      this.publish();
+      bus.publish({ type: 'apps', data: { appIds } });
+      void this.drain();
+    }
+    return added;
+  }
+
+  /** Remove from queue, or abort if it's the running job. */
+  cancel(appId: number) {
+    const before = this.items.length;
+    this.items = this.items.filter((i) => i.appId !== appId);
+    if (this.items.length !== before) restoreStatus(appId);
+    if (this.current?.appId === appId) this.current.abort.abort(new Error('Cancelled'));
+    this.publish();
+    bus.publish({ type: 'apps', data: { appIds: [appId] } });
+  }
+
+  private publish() {
+    bus.publish({ type: 'queue', data: this.snapshot() });
+  }
+
+  private async drain() {
+    if (this.running) return;
+    this.running = true;
+    try {
+      while (this.items.length) {
+        try {
+          await steam.waitOnline(5 * 60_000);
+        } catch {
+          bus.log('warn', 'Prefill queue paused: Steam is not logged in');
+          return; // drain() is called again on next enqueue / login
+        }
+        const item = this.items.shift()!;
+        await this.runOne(item);
+      }
+    } finally {
+      this.running = false;
+      this.current = null;
+      this.publish();
+    }
+  }
+
+  private async runOne(item: QueueItem) {
+    const { appId, reason } = item;
+    const abort = new AbortController();
+    this.current = { appId, name: appName(appId), reason, abort, progress: null };
+    setStatus(appId, 'running');
+    this.publish();
+    bus.publish({ type: 'apps', data: { appIds: [appId] } });
+
+    const startedAt = Date.now();
+    const runId = Number(
+      db.prepare('INSERT INTO runs (app_id, name, reason, status, started_at) VALUES (?, ?, ?, ?, ?)')
+        .run(appId, this.current.name, reason, 'running', startedAt).lastInsertRowid,
+    );
+    const finishRun = (status: string, p: Partial<Progress> = {}, error?: string) =>
+      db.prepare('UPDATE runs SET status = ?, finished_at = ?, bytes = ?, chunks = ?, hits = ?, misses = ?, error = ? WHERE id = ?')
+        .run(status, Date.now(), p.bytesDone ?? 0, p.chunksDone ?? 0, p.hits ?? 0, p.misses ?? 0, error ?? null, runId);
+
+    try {
+      const plan = await planApp(appId);
+      this.current.name = plan.name;
+      const size = plan.depots.reduce((s, d) => s + d.sizeBytes, 0);
+      db.prepare('UPDATE apps SET name = ?, size_bytes = ?, checked_at = ? WHERE app_id = ?').run(plan.name, size, Date.now(), appId);
+      db.prepare('UPDATE runs SET name = ? WHERE id = ?').run(plan.name, runId);
+
+      if (plan.depots.length === 0) {
+        throw new Error(`No depots to cache (skipped: ${plan.skipped.map((s) => `${s.depotId} ${s.reason}`).join(', ') || 'none'})`);
+      }
+      if (plan.depots.every((d) => d.upToDate)) {
+        setStatus(appId, 'cached');
+        finishRun('up_to_date');
+        if (reason !== 'scheduled') bus.log('info', `${plan.name}: already up to date`);
+        return;
+      }
+
+      const changed = plan.depots.filter((d) => !d.upToDate).length;
+      bus.log('info', `${plan.name}: prefilling ${changed} depot(s) (${reason})`);
+      const result = await prefillApp(plan, abort.signal, (p) => {
+        if (this.current) this.current.progress = p;
+        bus.publish({ type: 'progress', data: p });
+      });
+
+      if (result.failed > 0) {
+        const msg = `${result.failed} chunk(s) failed — will retry on next check`;
+        setStatus(appId, 'error', msg);
+        finishRun('error', result, msg);
+        bus.log('warn', `${plan.name}: ${msg}`);
+      } else {
+        db.prepare('UPDATE apps SET cached_at = ? WHERE app_id = ?').run(Date.now(), appId);
+        setStatus(appId, 'cached');
+        finishRun('done', result);
+        bus.log('info', `${plan.name}: cached ${fmtBytes(result.bytesDone)} (${result.hits} hit / ${result.misses} miss)`);
+      }
+    } catch (err) {
+      const msg = (err as Error).message;
+      if (abort.signal.aborted) {
+        restoreStatus(appId);
+        finishRun('cancelled', this.current.progress ?? {});
+        bus.log('info', `${this.current.name}: cancelled`);
+      } else {
+        setStatus(appId, 'error', msg);
+        finishRun('error', this.current.progress ?? {}, msg);
+        bus.log('error', `${this.current.name}: ${msg}`);
+      }
+    } finally {
+      bus.publish({ type: 'apps', data: { appIds: [appId] } });
+    }
+  }
+
+  /** Kick the queue after login. */
+  resume() {
+    void this.drain();
+  }
+}
+
+function appName(appId: number) {
+  const row = db.prepare('SELECT name FROM apps WHERE app_id = ?').get(appId) as { name: string } | undefined;
+  return row?.name ?? `App ${appId}`;
+}
+
+function setStatus(appId: number, status: string, error: string | null = null) {
+  db.prepare('UPDATE apps SET status = ?, last_error = ? WHERE app_id = ?').run(status, error, appId);
+}
+
+/** After a cancel: cached if we have depots recorded, else pending. */
+function restoreStatus(appId: number) {
+  const has = db.prepare('SELECT 1 FROM depots WHERE app_id = ? LIMIT 1').get(appId);
+  setStatus(appId, has ? 'outdated' : 'pending');
+}
+
+export function fmtBytes(n: number) {
+  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  while (n >= 1024 && i < u.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  return `${n.toFixed(i ? 1 : 0)} ${u[i]}`;
+}
+
+export function selectedApps(): AppRow[] {
+  return db.prepare('SELECT * FROM apps WHERE selected = 1 ORDER BY name').all() as unknown as AppRow[];
+}
+
+export const queue = new PrefillQueue();
