@@ -24,6 +24,8 @@
 @layer base {
   html {
     color-scheme: light dark;
+    /* Reserve scrollbar space so tabs of different heights don't shift sideways. */
+    scrollbar-gutter: stable;
   }
   body {
     @apply bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100;

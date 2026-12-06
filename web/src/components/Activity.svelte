@@ -41,8 +41,8 @@
   });
 </script>
 
-<div class="grid gap-5 lg:grid-cols-[1fr_22rem]">
-  <div class="space-y-5">
+<div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+  <div class="min-w-0 space-y-5">
     <section class="card p-5">
       <div class="flex items-center justify-between gap-3">
         <h2 class="text-sm font-semibold">Now caching</h2>
@@ -112,10 +112,13 @@
             <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
               {#each runs as r (r.id)}
                 <tr title={r.error ?? ''}>
-                  <td class="max-w-56 truncate px-5 py-2">{r.name}<span class="text-xs text-zinc-500"> · {r.reason}</span></td>
-                  <td class="px-2 py-2 {runStyle[r.status]}">{runLabel[r.status]}</td>
-                  <td class="px-2 py-2 text-right tabular-nums text-zinc-500">{r.bytes ? fmtBytes(r.bytes) : '—'}</td>
-                  <td class="px-5 py-2 text-right text-zinc-500">{fmtAgo(r.started_at)}</td>
+                  <!-- w-full + max-w-0 lets the name column absorb leftover width and truncate -->
+                  <td class="w-full max-w-0 px-5 py-2">
+                    <div class="truncate">{r.name}<span class="text-xs text-zinc-500"> · {r.reason}</span></div>
+                  </td>
+                  <td class="whitespace-nowrap px-2 py-2 {runStyle[r.status]}">{runLabel[r.status]}</td>
+                  <td class="whitespace-nowrap px-2 py-2 text-right tabular-nums text-zinc-500">{r.bytes ? fmtBytes(r.bytes) : '—'}</td>
+                  <td class="whitespace-nowrap px-5 py-2 text-right text-zinc-500">{fmtAgo(r.started_at)}</td>
                 </tr>
               {/each}
             </tbody>
@@ -125,9 +128,9 @@
     </section>
   </div>
 
-  <section class="card flex max-h-[40rem] flex-col">
-    <h2 class="px-4 pt-4 text-sm font-semibold">Log</h2>
-    <div bind:this={logEl} class="mt-2 flex-1 overflow-y-auto px-4 pb-4 font-mono text-xs leading-relaxed">
+  <section class="card flex max-h-[40rem] min-w-0 flex-col self-start">
+    <h2 class="px-5 pt-5 text-sm font-semibold">Log</h2>
+    <div bind:this={logEl} class="mt-3 flex-1 overflow-y-auto px-5 pb-5 font-mono text-xs leading-relaxed break-words">
       {#each live.logs as l, i (i)}
         <p class={l.level === 'error' ? 'text-red-600 dark:text-red-400' : l.level === 'warn' ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-600 dark:text-zinc-400'}>
           <span class="text-zinc-400">{new Date(l.ts).toLocaleTimeString()}</span>
