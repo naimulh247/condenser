@@ -27,6 +27,12 @@ const ContentManifest = require('steam-user/components/content_manifest.js') as 
 };
 
 export const STEAM_UA = 'Valve/Steam HTTP Client 1.0';
+/**
+ * Sent as the Referer on prefill requests. LANCache logs it, which is how the
+ * stats and network-cache tracker tell prefill traffic from real clients.
+ * Not part of LANCache's cache key, so entries are still shared with clients.
+ */
+export const PREFILL_REFERER = 'steam-cacher-prefill';
 
 export interface DepotPlan {
   depotId: number;
@@ -269,7 +275,7 @@ async function fetchChunk(
       const res = await request(url, {
         dispatcher,
         signal,
-        headers: { host: config.steamCdnHost, 'user-agent': STEAM_UA },
+        headers: { host: config.steamCdnHost, 'user-agent': STEAM_UA, referer: PREFILL_REFERER },
       });
       if (res.statusCode !== 200) {
         await res.body.dump();

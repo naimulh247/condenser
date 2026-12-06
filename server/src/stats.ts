@@ -19,6 +19,7 @@ import { Resolver } from 'node:dns/promises';
 import { config } from './config.ts';
 import { kv } from './db.ts';
 import { bus } from './events.ts';
+import { PREFILL_REFERER } from './prefill.ts';
 
 export interface StatPoint {
   t: number;
@@ -106,7 +107,7 @@ function readDiskBytes(d: DiskSource): { read: number; write: number } | null {
 // ---------- LANCache access log ----------
 
 // [steam] 172.18.0.3 / - - - [05/Dec/2026:10:00:00 +0000] "GET /depot/… HTTP/1.1" 200 1048576 "-" "Valve/Steam HTTP Client 1.0" "MISS" "lancache.steamcontent.com" "-"
-const LINE_RE = /^\[[^\]]*\] (\S+) \/ \S+ - \S+ \[[^\]]*\] "[^"]*" \d{3} (\d+) "[^"]*" "[^"]*" "([^"]*)"/;
+const LINE_RE = /^\[[^\]]*\] (\S+) \/ \S+ - \S+ \[[^\]]*\] "[^"]*" \d{3} (\d+) "([^"]*)" "[^"]*" "([^"]*)"/;
 
 // nginx $upstream_cache_status values → served from cache or fetched upstream.
 const HIT = new Set(['HIT', 'STALE', 'UPDATING', 'REVALIDATED']);
@@ -119,7 +120,7 @@ export const ownIps = new Set(
     .map((i) => i!.address),
 );
 
-type LineHandler = (addr: string, bytes: number, cacheStatus: string) => void;
+type LineHandler = (addr: string, bytes: number, cacheStatus: string, referer: string) => void;
 
 class LogTail {
   private offset = -1;
@@ -174,7 +175,7 @@ class LogTail {
       this.rest = lines.pop() ?? '';
       for (const line of lines) {
         const m = LINE_RE.exec(line);
-        if (m) onLine(m[1], Number(m[2]), m[3]);
+        if (m) onLine(m[1], Number(m[2]), m[4], m[3]);
       }
       this.status = 'ok';
     } finally {
@@ -211,13 +212,13 @@ function tick() {
   const net = { internet: 0, lan: 0, prefill: 0 };
   const day = (saved.days[today()] ??= zero());
 
-  log.read((addr, bytes, status) => {
+  log.read((addr, bytes, status, referer) => {
     const hit = HIT.has(status);
     if (!hit && !MISS.has(status)) return; // e.g. heartbeat, non-cacheable
     dirty = true;
     if (!hit) net.internet += bytes;
     add(saved.all, bytes, hit);
-    if (ownIps.has(addr)) {
+    if (referer === PREFILL_REFERER || ownIps.has(addr)) {
       net.prefill += bytes;
       return;
     }
