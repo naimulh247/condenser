@@ -36,10 +36,25 @@ export interface QueueSnapshot {
 
 export type AppStatus = 'pending' | 'queued' | 'running' | 'cached' | 'outdated' | 'error' | null;
 
+/** What LAN clients pulled through LANCache for this game (prefill excluded). */
+export interface NetworkUsage {
+  /** Bytes delivered to PCs (hits + misses). */
+  servedBytes: number;
+  /** Bytes fetched from Steam on client misses ≈ what clients put in the cache. */
+  storedBytes: number;
+  /** Distinct PCs. */
+  clients: number;
+  firstSeen: number;
+  lastSeen: number;
+}
+
 export interface LibraryApp {
   appId: number;
   name: string;
   icon: string | null;
+  /** False for games a PC cached that aren't in this Steam account. */
+  owned: boolean;
+  network: NetworkUsage | null;
   playtimeMinutes: number;
   lastPlayed: number | null;
   selected: boolean;
@@ -48,6 +63,14 @@ export interface LibraryApp {
   lastError: string | null;
   checkedAt: number | null;
   cachedAt: number | null;
+}
+
+export interface LibraryResponse {
+  apps: LibraryApp[];
+  ownedError: string | null;
+  /** Client traffic for depots we couldn't attribute to a game. */
+  networkUnknown: { depots: number; servedBytes: number; storedBytes: number };
+  networkTracker: { phase: 'idle' | 'backfilling' | 'tailing' | 'no-log'; lastError: string | null };
 }
 
 export interface Status {
@@ -117,7 +140,7 @@ export const api = {
   network: () => call<NetworkInfo>('GET', '/api/network'),
   runs: () => call<Run[]>('GET', '/api/runs'),
   library: (refresh = false) =>
-    call<{ apps: LibraryApp[]; ownedError: string | null }>('GET', `/api/library${refresh ? '?refresh=1' : ''}`),
+    call<LibraryResponse>('GET', `/api/library${refresh ? '?refresh=1' : ''}`),
   select: (appIds: number[], selected: boolean) => call('POST', '/api/library/select', { appIds, selected }),
   prefill: (appIds?: number[]) => call<{ queued: number }>('POST', '/api/prefill', { appIds }),
   checkNow: () => call('POST', '/api/check-now', {}),

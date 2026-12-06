@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, fmtAgo, fmtBytes, fmtMbps, type LibraryApp } from '../lib/api';
+  import { api, fmtAgo, fmtBytes, fmtMbps, type LibraryApp, type LibraryResponse } from '../lib/api';
   import { live } from '../lib/live.svelte';
   import StatusBadge from './StatusBadge.svelte';
 
@@ -14,12 +14,16 @@
   let pending = $state(new Set<number>());
   let confirmRemove = $state<number | null>(null);
   let brokenArt = $state(new Set<number>());
+  let unknown = $state<LibraryResponse['networkUnknown'] | null>(null);
+  let tracker = $state<LibraryResponse['networkTracker'] | null>(null);
 
   async function load(refresh = false) {
     try {
       const res = await api.library(refresh);
       apps = res.apps;
       error = res.ownedError;
+      unknown = res.networkUnknown;
+      tracker = res.networkTracker;
     } catch (e) {
       error = (e as Error).message;
     } finally {
@@ -41,10 +45,16 @@
   );
   const cachedSize = $derived(cached.reduce((s, a) => s + (a.sizeBytes ?? 0), 0));
 
+  // Games PCs pulled through the cache that aren't on the auto-update list.
+  const onNetwork = $derived(
+    apps.filter((a) => !a.selected && a.network).sort((a, b) => b.network!.lastSeen - a.network!.lastSeen),
+  );
+  const onNetworkSize = $derived(onNetwork.reduce((s, a) => s + a.network!.storedBytes, 0));
+
   const library = $derived.by(() => {
     const q = query.trim().toLowerCase();
     return apps
-      .filter((a) => !a.selected && (!q || a.name.toLowerCase().includes(q) || String(a.appId) === q))
+      .filter((a) => a.owned && !a.selected && !a.network && (!q || a.name.toLowerCase().includes(q) || String(a.appId) === q))
       .sort((a, b) =>
         sort === 'name'
           ? a.name.localeCompare(b.name)
@@ -79,6 +89,7 @@
   const art = (id: number) => `https://cdn.cloudflare.steamstatic.com/steam/apps/${id}/capsule_184x69.jpg`;
   const progressFor = (id: number) => (live.progress?.appId === id ? live.progress : null);
   const hours = (m: number) => (m < 60 ? `${m}m` : `${Math.round(m / 60).toLocaleString()}h`);
+  const pcs = (n: number) => `${n} PC${n === 1 ? '' : 's'}`;
 </script>
 
 {#snippet capsule(app: LibraryApp, cls: string)}
@@ -153,7 +164,8 @@
             <p class="mt-0.5 truncate text-xs text-zinc-500">
               {#if app.lastError}<span class="text-red-600 dark:text-red-400">{app.lastError}</span>
               {:else if app.status === 'queued'}Waiting in queue…
-              {:else if app.cachedAt}{fmtBytes(app.sizeBytes)} · updated {fmtAgo(app.cachedAt)} · checked {fmtAgo(app.checkedAt)}
+              {:else if app.cachedAt}{fmtBytes(app.sizeBytes)} · updated {fmtAgo(app.cachedAt)} · checked {fmtAgo(app.checkedAt)}{#if app.network}
+                  · served {fmtBytes(app.network.servedBytes)} to {pcs(app.network.clients)}{/if}
               {:else}Waiting for first download{/if}
             </p>
           {/if}
@@ -182,6 +194,63 @@
     {/each}
   </div>
 </section>
+
+<!-- ───────── Cached by PCs on the network ───────── -->
+{#if onNetwork.length || unknown?.depots || tracker?.phase === 'backfilling'}
+  <section class="mt-8">
+    <div>
+      <h2 class="text-base font-semibold">Cached by your network</h2>
+      <p class="text-sm text-zinc-500">
+        {#if tracker?.phase === 'backfilling' && !onNetwork.length}
+          Scanning the cache history…
+        {:else}
+          {onNetwork.length} game{onNetwork.length === 1 ? '' : 's'} · ~{fmtBytes(onNetworkSize)} · downloaded by PCs, not auto-updated
+        {/if}
+      </p>
+    </div>
+
+    {#if onNetwork.length}
+      <div class="card mt-3 divide-y divide-zinc-100 overflow-hidden dark:divide-zinc-800">
+        {#each onNetwork as app (app.appId)}
+          {@const n = app.network!}
+          <div class="flex items-center gap-4 px-4 py-3">
+            {@render capsule(app, 'h-[45px] w-[120px] max-sm:hidden')}
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2">
+                <p class="truncate font-medium">{app.name}</p>
+                <span class="inline-flex shrink-0 items-center rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700 dark:bg-violet-950 dark:text-violet-300">
+                  On network
+                </span>
+                {#if !app.owned}
+                  <span class="shrink-0 text-xs text-zinc-500" title="Cached by a PC using a different Steam account">Not in your library</span>
+                {/if}
+              </div>
+              <p class="mt-0.5 truncate text-xs text-zinc-500" title="Size is what PCs pulled from Steam; parts they never downloaded aren't cached">
+                ~{fmtBytes(n.storedBytes)} in cache · served {fmtBytes(n.servedBytes)} to {pcs(n.clients)} · last {fmtAgo(n.lastSeen)}
+              </p>
+            </div>
+            {#if app.owned}
+              <button
+                class="btn shrink-0 border border-sky-600/30 px-2.5 py-1 text-xs text-sky-700 hover:bg-sky-600 hover:text-white dark:text-sky-400"
+                disabled={pending.has(app.appId)}
+                onclick={() => setSelected(app, true)}
+                title="Add to auto-update. The first run fills any missing parts — mostly cache hits, so it's quick."
+              >
+                {pending.has(app.appId) ? 'Adding…' : 'Keep updated'}
+              </button>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {/if}
+
+    {#if unknown?.depots}
+      <p class="mt-2 text-xs text-zinc-500">
+        Plus ~{fmtBytes(unknown.storedBytes)} from {unknown.depots} depot{unknown.depots === 1 ? '' : 's'} that couldn't be matched to a game.
+      </p>
+    {/if}
+  </section>
+{/if}
 
 <!-- ───────── Library ───────── -->
 <section class="mt-8">
