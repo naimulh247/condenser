@@ -12,7 +12,11 @@
   let sort = $state<Sort>('recent');
   let limit = $state(60);
   let pending = $state(new Set<number>());
-  let confirmRemove = $state<number | null>(null);
+  /** Cached game whose Remove choices are open. */
+  let removing = $state<number | null>(null);
+  /** Network game awaiting a second click to delete. */
+  let confirmDelete = $state<number | null>(null);
+  let purge = $state<LibraryResponse['purge'] | null>(null);
   let brokenArt = $state(new Set<number>());
   let unknown = $state<LibraryResponse['networkUnknown'] | null>(null);
   let tracker = $state<LibraryResponse['networkTracker'] | null>(null);
@@ -24,6 +28,7 @@
       error = res.ownedError;
       unknown = res.networkUnknown;
       tracker = res.networkTracker;
+      purge = res.purge;
     } catch (e) {
       error = (e as Error).message;
     } finally {
@@ -69,7 +74,7 @@
     try {
       await api.select([app.appId], selected);
       app.selected = selected;
-      if (!selected) confirmRemove = null;
+      if (!selected) removing = null;
     } catch (e) {
       error = (e as Error).message;
     } finally {
@@ -78,11 +83,39 @@
     }
   }
 
-  function askRemove(app: LibraryApp) {
-    if (confirmRemove === app.appId) return void setSelected(app, false);
-    confirmRemove = app.appId;
+  // ---- delete from cache (purge) ----
+  const deleting = (id: number) => purge?.runningAppId === id;
+  const canPurge = $derived(!!purge?.ok && !purge.runningAppId);
+  const purgeTitle = $derived(
+    !purge?.ok
+      ? (purge?.reason ?? 'Deleting from the cache is unavailable')
+      : purge.runningAppId
+        ? 'Another game is being deleted'
+        : 'Delete this game\'s files from the cache. PCs will download it from Steam again next time.',
+  );
+  /** Best estimate of what a purge frees. */
+  const purgeSize = (a: LibraryApp) => Math.max(a.sizeBytes ?? 0, a.network?.storedBytes ?? 0);
+
+  async function purgeGame(app: LibraryApp) {
+    removing = null;
+    confirmDelete = null;
+    pending = new Set(pending).add(app.appId);
+    try {
+      await api.purge(app.appId);
+      if (purge) purge.runningAppId = app.appId;
+    } catch (e) {
+      error = (e as Error).message;
+    } finally {
+      pending.delete(app.appId);
+      pending = new Set(pending);
+    }
+  }
+
+  function askDelete(app: LibraryApp) {
+    if (confirmDelete === app.appId) return void purgeGame(app);
+    confirmDelete = app.appId;
     setTimeout(() => {
-      if (confirmRemove === app.appId) confirmRemove = null;
+      if (confirmDelete === app.appId) confirmDelete = null;
     }, 4000);
   }
 
@@ -164,31 +197,52 @@
             <p class="mt-0.5 truncate text-xs text-zinc-500">
               {#if app.lastError}<span class="text-red-600 dark:text-red-400">{app.lastError}</span>
               {:else if app.status === 'queued'}Waiting in queue…
-              {:else if app.cachedAt}{fmtBytes(app.sizeBytes)} · updated {fmtAgo(app.cachedAt)} · checked {fmtAgo(app.checkedAt)}{#if app.network}
-                  · served {fmtBytes(app.network.servedBytes)} to {pcs(app.network.clients)}{/if}
+              {:else if app.cachedAt}{fmtBytes(app.sizeBytes)} · updated {fmtAgo(app.cachedAt)} · checked {fmtAgo(app.checkedAt)}{#if app.network}{` · served ${fmtBytes(app.network.servedBytes)} to ${pcs(app.network.clients)}`}{/if}
               {:else}Waiting for first download{/if}
             </p>
           {/if}
         </div>
 
-        <div class="flex shrink-0 items-center gap-1">
-          {#if busy}
-            <button class="btn-ghost px-2 py-1 text-xs" onclick={() => api.cancel(app.appId)}>Cancel</button>
+        <div class="flex shrink-0 flex-wrap items-center justify-end gap-1">
+          {#if deleting(app.appId)}
+            <span class="animate-pulse text-xs text-zinc-500">Deleting from cache…</span>
+          {:else if removing === app.appId}
+            <div class="flex flex-wrap items-center justify-end gap-1" role="group" aria-label="Remove {app.name}">
+              <button
+                class="btn-ghost px-2 py-1 text-xs"
+                disabled={pending.has(app.appId)}
+                onclick={() => setSelected(app, false)}
+                title="Stop auto-updates. Files stay in the cache and keep serving PCs until they age out."
+              >
+                Stop updating
+              </button>
+              <button
+                class="btn bg-red-600 px-2 py-1 text-xs text-white hover:bg-red-500"
+                disabled={!canPurge || pending.has(app.appId)}
+                title={purgeTitle}
+                onclick={() => purgeGame(app)}
+              >
+                Delete from cache{purgeSize(app) ? ` · ${fmtBytes(purgeSize(app))}` : ''}
+              </button>
+              <button class="btn-ghost px-1.5 py-1 text-xs" aria-label="Keep {app.name}" onclick={() => (removing = null)}>Keep</button>
+            </div>
           {:else}
-            <button class="btn-ghost px-2 py-1 text-xs" onclick={() => api.prefill([app.appId])} title="Check for a new build and download it now">
-              {app.status === 'error' ? 'Retry' : 'Update'}
+            {#if busy}
+              <button class="btn-ghost px-2 py-1 text-xs" onclick={() => api.cancel(app.appId)}>Cancel</button>
+            {:else}
+              <button class="btn-ghost px-2 py-1 text-xs" onclick={() => api.prefill([app.appId])} title="Check for a new build and download it now">
+                {app.status === 'error' ? 'Retry' : 'Update'}
+              </button>
+            {/if}
+            <button
+              class="btn px-2 py-1 text-xs text-zinc-500 hover:bg-zinc-100 hover:text-red-600 dark:hover:bg-zinc-800"
+              disabled={pending.has(app.appId)}
+              onclick={() => (removing = app.appId)}
+              aria-expanded={false}
+            >
+              Remove
             </button>
           {/if}
-          <button
-            class="btn px-2 py-1 text-xs {confirmRemove === app.appId
-              ? 'bg-red-600 text-white hover:bg-red-500'
-              : 'text-zinc-500 hover:bg-zinc-100 hover:text-red-600 dark:hover:bg-zinc-800'}"
-            disabled={pending.has(app.appId)}
-            onclick={() => askRemove(app)}
-            title="Stop caching and stop auto-updates (cached data ages out on its own)"
-          >
-            {confirmRemove === app.appId ? 'Confirm' : 'Remove'}
-          </button>
         </div>
       </div>
     {/each}
@@ -229,16 +283,32 @@
                 ~{fmtBytes(n.storedBytes)} in cache · served {fmtBytes(n.servedBytes)} to {pcs(n.clients)} · last {fmtAgo(n.lastSeen)}
               </p>
             </div>
-            {#if app.owned}
-              <button
-                class="btn shrink-0 border border-sky-600/30 px-2.5 py-1 text-xs text-sky-700 hover:bg-sky-600 hover:text-white dark:text-sky-400"
-                disabled={pending.has(app.appId)}
-                onclick={() => setSelected(app, true)}
-                title="Add to auto-update. The first run fills any missing parts — mostly cache hits, so it's quick."
-              >
-                {pending.has(app.appId) ? 'Adding…' : 'Keep updated'}
-              </button>
-            {/if}
+            <div class="flex shrink-0 flex-wrap items-center justify-end gap-1">
+              {#if deleting(app.appId)}
+                <span class="animate-pulse text-xs text-zinc-500">Deleting from cache…</span>
+              {:else}
+                {#if app.owned}
+                  <button
+                    class="btn shrink-0 border border-sky-600/30 px-2.5 py-1 text-xs text-sky-700 hover:bg-sky-600 hover:text-white dark:text-sky-400"
+                    disabled={pending.has(app.appId)}
+                    onclick={() => setSelected(app, true)}
+                    title="Add to auto-update. The first run fills any missing parts — mostly cache hits, so it's quick."
+                  >
+                    {pending.has(app.appId) ? 'Adding…' : 'Keep updated'}
+                  </button>
+                {/if}
+                <button
+                  class="btn px-2 py-1 text-xs {confirmDelete === app.appId
+                    ? 'bg-red-600 text-white hover:bg-red-500'
+                    : 'text-zinc-500 hover:bg-zinc-100 hover:text-red-600 dark:hover:bg-zinc-800'}"
+                  disabled={!canPurge || pending.has(app.appId)}
+                  title={purgeTitle}
+                  onclick={() => askDelete(app)}
+                >
+                  {confirmDelete === app.appId ? `Delete ~${fmtBytes(n.storedBytes)}?` : 'Delete'}
+                </button>
+              {/if}
+            </div>
           </div>
         {/each}
       </div>

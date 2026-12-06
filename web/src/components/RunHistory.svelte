@@ -87,6 +87,7 @@
     update: 'new build',
     scheduled: 'scheduled',
     selected: 'added',
+    purge: 'removed',
   };
   const result: Record<Run['status'], { label: string; cls: string }> = {
     running: { label: 'Running', cls: 'bg-sky-600 text-white' },
@@ -94,6 +95,7 @@
     up_to_date: { label: 'Up to date', cls: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300' },
     error: { label: 'Failed', cls: 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300' },
     cancelled: { label: 'Cancelled', cls: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300' },
+    purged: { label: 'Deleted from cache', cls: 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300' },
   };
   const time = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   function duration(r: Run) {

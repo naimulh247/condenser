@@ -71,6 +71,8 @@ export interface LibraryResponse {
   /** Client traffic for depots we couldn't attribute to a game. */
   networkUnknown: { depots: number; servedBytes: number; storedBytes: number };
   networkTracker: { phase: 'idle' | 'backfilling' | 'tailing' | 'no-log'; lastError: string | null };
+  /** Whether Condenser can delete LANCache files, and which game is being deleted now. */
+  purge: { ok: boolean; reason?: string; runningAppId: number | null };
 }
 
 export interface Status {
@@ -97,7 +99,7 @@ export interface Run {
   app_id: number;
   name: string;
   reason: string;
-  status: 'running' | 'done' | 'up_to_date' | 'error' | 'cancelled';
+  status: 'running' | 'done' | 'up_to_date' | 'error' | 'cancelled' | 'purged';
   started_at: number;
   finished_at: number | null;
   bytes: number;
@@ -215,6 +217,8 @@ export const api = {
   checkNow: () => call('POST', '/api/check-now', {}),
   cancel: (appId: number) => call('POST', `/api/prefill/${appId}/cancel`, {}),
   reset: (appId: number) => call('POST', `/api/prefill/${appId}/reset`, {}),
+  /** Delete the game's files from LANCache (runs in the background). */
+  purge: (appId: number) => call<{ started: boolean }>('POST', `/api/purge/${appId}`, {}),
   qr: () => call<LoginFlow>('POST', '/api/auth/qr', {}),
   credentials: (accountName: string, password: string) =>
     call<LoginFlow>('POST', '/api/auth/credentials', { accountName, password }),
