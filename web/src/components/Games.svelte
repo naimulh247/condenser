@@ -96,6 +96,59 @@
     void setSelected(app, true);
   }
 
+  // ---- bulk add ----
+  let picked = $state(new Set<number>());
+  let bulkBusy = $state(false);
+  const pickedApps = $derived(apps.filter((a) => picked.has(a.appId) && a.owned && !a.selected && !a.network));
+  const pickedSize = $derived(pickedApps.reduce((s, a) => s + (sizes[a.appId] ?? 0), 0));
+  const pickedUnknown = $derived(pickedApps.filter((a) => !sizes[a.appId]).length);
+  const bulkIssue = $derived.by(() => {
+    const d = live.status?.disk;
+    if (!pickedSize || !d) return null;
+    if (pickedSize > d.free) return { level: 'hard', text: `Only ${fmtBytes(d.free)} free on the disk` };
+    const c = d.cache;
+    if (c?.limit && pickedSize > c.limit - c.bytes) return { level: 'soft', text: 'More than the cache has free; older games will be evicted' };
+    return null;
+  });
+
+  function togglePick(id: number) {
+    const next = new Set(picked);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    picked = next;
+  }
+  function pickTopPlayed(n = 10) {
+    // Same pool as the library list below (network-cached games have their own section).
+    const top = apps
+      .filter((a) => a.owned && !a.selected && !a.network && a.playtimeMinutes > 0)
+      .sort((a, b) => b.playtimeMinutes - a.playtimeMinutes)
+      .slice(0, n);
+    picked = new Set(top.map((a) => a.appId));
+    // Make sure they're visible and sized.
+    query = '';
+    sort = 'playtime';
+    limit = Math.max(limit, n);
+  }
+  async function cachePicked() {
+    const list = pickedApps;
+    if (!list.length) return;
+    bulkBusy = true;
+    try {
+      await api.select(list.map((a) => a.appId), true);
+      for (const a of list) a.selected = true;
+      toasts.push({
+        kind: 'success',
+        title: `Added ${list.length} game${list.length === 1 ? '' : 's'}`,
+        body: `${pickedSize ? `~${fmtBytes(pickedSize)} to download. ` : ''}They'll download one after another.`,
+      });
+      picked = new Set();
+    } catch (e) {
+      toasts.push({ kind: 'error', title: "Couldn't add those games", body: (e as Error).message });
+    } finally {
+      bulkBusy = false;
+    }
+  }
+
   const library = $derived.by(() => {
     const q = query.trim().toLowerCase();
     return apps
@@ -378,7 +431,10 @@
   <div class="flex flex-wrap items-end justify-between gap-3">
     <div>
       <h2 class="text-base font-semibold">Add from your library</h2>
-      <p class="text-sm text-zinc-500">{library.length.toLocaleString()} games not cached yet</p>
+      <p class="text-sm text-zinc-500">
+        {library.length.toLocaleString()} games not cached yet ·
+        <button class="text-sky-600 hover:underline dark:text-sky-400" onclick={() => pickTopPlayed(10)}>Pick my 10 most played</button>
+      </p>
     </div>
     <div class="flex w-full items-center gap-2 sm:w-auto">
       <input class="input sm:w-64" placeholder="Search your library…" bind:value={query} />
@@ -400,7 +456,14 @@
   <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
     {#each library.slice(0, limit) as app (app.appId)}
       {@const issue = confirmAdd === app.appId ? spaceIssue(app.appId) : null}
-      <div class="card flex items-center gap-3 p-2.5 pr-3">
+      <div class="card flex items-center gap-3 p-2.5 pr-3 {picked.has(app.appId) ? 'ring-2 ring-sky-500/60' : ''}">
+        <input
+          type="checkbox"
+          class="size-4 shrink-0 accent-sky-600"
+          checked={picked.has(app.appId)}
+          onchange={() => togglePick(app.appId)}
+          aria-label="Select {app.name}"
+        />
         {@render capsule(app, 'h-[38px] w-[100px]')}
         <div class="min-w-0 flex-1">
           <button class="block max-w-full truncate text-left text-sm font-medium hover:text-sky-600 hover:underline" title={app.name} onclick={() => detail.open(app.appId)}>{app.name}</button>
@@ -408,6 +471,7 @@
             {#if sizes[app.appId]}<span class="font-medium text-zinc-700 dark:text-zinc-300">{fmtBytes(sizes[app.appId])}</span>{' · '}{/if}{app.playtimeMinutes ? `${hours(app.playtimeMinutes)} played` : 'Never played'}{app.lastPlayed ? ` · ${fmtAgo(app.lastPlayed)}` : ''}
           </p>
         </div>
+        {#if !pickedApps.length}
         <button
           class="btn shrink-0 px-2.5 py-1 text-xs {issue
             ? issue.level === 'hard'
@@ -421,6 +485,7 @@
         >
           {pending.has(app.appId) ? 'Adding…' : issue ? 'Add anyway?' : '+ Cache'}
         </button>
+        {/if}
       </div>
     {/each}
   </div>
@@ -428,6 +493,25 @@
   {#if library.length > limit}
     <div class="mt-4 text-center">
       <button class="btn-ghost" onclick={() => (limit += 60)}>Show more ({(library.length - limit).toLocaleString()} more)</button>
+    </div>
+  {/if}
+
+  {#if pickedApps.length}
+    <!-- Bulk action bar -->
+    <div class="sticky bottom-4 z-30 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur dark:border-zinc-700 dark:bg-zinc-900/95" role="region" aria-label="Selected games">
+      <div class="text-sm">
+        <span class="font-medium">{pickedApps.length} selected</span>
+        {#if pickedSize}<span class="text-zinc-500"> · ~{fmtBytes(pickedSize)}{pickedUnknown ? ` + ${pickedUnknown} unknown` : ''}</span>{/if}
+        {#if bulkIssue}
+          <p class="text-xs {bulkIssue.level === 'hard' ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'}">{bulkIssue.text}</p>
+        {/if}
+      </div>
+      <div class="flex gap-2">
+        <button class="btn-ghost" onclick={() => (picked = new Set())}>Clear</button>
+        <button class="btn-primary" disabled={bulkBusy} onclick={cachePicked}>
+          {bulkBusy ? 'Adding…' : bulkIssue ? 'Cache anyway' : `Cache ${pickedApps.length} game${pickedApps.length === 1 ? '' : 's'}`}
+        </button>
+      </div>
     </div>
   {/if}
 </section>
