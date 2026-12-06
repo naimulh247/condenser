@@ -1,13 +1,7 @@
 <script lang="ts">
-  import { api, fmtAgo, fmtBytes, fmtMbps, type Run } from '../lib/api';
+  import { api, fmtBytes, fmtMbps } from '../lib/api';
   import { live } from '../lib/live.svelte';
-
-  let runs = $state<Run[]>([]);
-
-  $effect(() => {
-    void live.appsVersion;
-    api.runs().then((r) => (runs = r)).catch(() => {});
-  });
+  import RunHistory from './RunHistory.svelte';
 
   const cur = $derived(live.queue.current);
   const p = $derived(live.progress);
@@ -18,21 +12,6 @@
     const s = (p.bytesTotal - p.bytesDone) / p.bytesPerSec;
     return s < 60 ? `${Math.round(s)}s` : s < 3600 ? `${Math.round(s / 60)}m` : `${(s / 3600).toFixed(1)}h`;
   });
-
-  const runStyle: Record<Run['status'], string> = {
-    running: 'text-sky-600',
-    done: 'text-emerald-600 dark:text-emerald-400',
-    up_to_date: 'text-zinc-500',
-    error: 'text-red-600 dark:text-red-400',
-    cancelled: 'text-zinc-500',
-  };
-  const runLabel: Record<Run['status'], string> = {
-    running: 'Running',
-    done: 'Cached',
-    up_to_date: 'Up to date',
-    error: 'Error',
-    cancelled: 'Cancelled',
-  };
 
   let logEl = $state<HTMLDivElement>();
   $effect(() => {
@@ -94,38 +73,7 @@
       {/if}
     </section>
 
-    <section class="card overflow-hidden">
-      <h2 class="px-5 pt-5 text-sm font-semibold">History</h2>
-      {#if !runs.length}
-        <p class="p-5 text-sm text-zinc-500">No runs yet.</p>
-      {:else}
-        <div class="mt-3 overflow-x-auto">
-          <table class="w-full text-sm">
-            <thead class="text-left text-xs text-zinc-500">
-              <tr>
-                <th class="px-5 py-2 font-medium">Game</th>
-                <th class="px-2 py-2 font-medium">Result</th>
-                <th class="px-2 py-2 text-right font-medium">Pulled</th>
-                <th class="px-5 py-2 text-right font-medium">When</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
-              {#each runs as r (r.id)}
-                <tr title={r.error ?? ''}>
-                  <!-- w-full + max-w-0 lets the name column absorb leftover width and truncate -->
-                  <td class="w-full max-w-0 px-5 py-2">
-                    <div class="truncate">{r.name}<span class="text-xs text-zinc-500"> · {r.reason}</span></div>
-                  </td>
-                  <td class="whitespace-nowrap px-2 py-2 {runStyle[r.status]}">{runLabel[r.status]}</td>
-                  <td class="whitespace-nowrap px-2 py-2 text-right tabular-nums text-zinc-500">{r.bytes ? fmtBytes(r.bytes) : '—'}</td>
-                  <td class="whitespace-nowrap px-5 py-2 text-right text-zinc-500">{fmtAgo(r.started_at)}</td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      {/if}
-    </section>
+    <RunHistory />
   </div>
 
   <section class="card flex max-h-[40rem] min-w-0 flex-col self-start">

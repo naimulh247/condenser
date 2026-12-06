@@ -199,7 +199,13 @@ export const api = {
   cacheStats: () => call<CacheStats>('GET', '/api/cache-stats'),
   resetCacheStats: () => call('POST', '/api/cache-stats/reset', {}),
   network: () => call<NetworkInfo>('GET', '/api/network'),
-  runs: () => call<Run[]>('GET', '/api/runs'),
+  runs: (opts: { before?: number; filter?: RunFilter; limit?: number } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.before) q.set('before', String(opts.before));
+    if (opts.filter) q.set('filter', opts.filter);
+    if (opts.limit) q.set('limit', String(opts.limit));
+    return call<RunsPage>('GET', `/api/runs?${q}`);
+  },
   metrics: (range: MetricsRange) => call<MetricsHistory>('GET', `/api/metrics?range=${range}`),
   topGames: (range: MetricsRange) => call<TopGames>('GET', `/api/metrics/games?range=${range}`),
   library: (refresh = false) =>
