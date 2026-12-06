@@ -85,12 +85,20 @@ export interface Status {
     lastFullCheck: number | null;
     changeNumber: number | null;
   };
-  totals: { selected: number; cached: number | null; cachedBytes: number };
+  /** Auto-updated games: how many, how many fully cached, total size. */
+  totals: { selected: number; cached: number; selectedBytes: number };
   dns:
     | { configured: false }
     | { configured: true; server: string; host: string; addresses?: string[]; expected?: string | null; ok: boolean | null; error?: string };
   lancache: { ok: boolean; status?: number; error?: string };
-  disk: { total: number; free: number; used: number } | null;
+  disk: {
+    total: number;
+    free: number;
+    used: number;
+    /** LANCache's own files vs its CACHE_DISK_SIZE limit (null until first measured). */
+    cache: { bytes: number; files: number; at: number; limit: number | null } | null;
+    measuring: boolean;
+  } | null;
   cacheIp: string | null;
 }
 

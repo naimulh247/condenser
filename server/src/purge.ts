@@ -23,6 +23,7 @@ import { config } from './config.ts';
 import { db } from './db.ts';
 import { bus } from './events.ts';
 import { manifestChunks } from './prefill.ts';
+import { measureCache } from './health.ts';
 import { fmtBytes, queue } from './queue.ts';
 import { steam } from './steam.ts';
 
@@ -216,6 +217,7 @@ export async function purgeApp(appId: number): Promise<PurgeResult> {
     return result;
   } finally {
     running = null;
+    void measureCache();
     bus.publish({ type: 'apps', data: { appIds: [appId] } });
   }
 }

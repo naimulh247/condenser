@@ -4,27 +4,42 @@
 
   const s = $derived(live.status);
   const dns = $derived(s?.dns);
-  const diskPct = $derived(s?.disk ? Math.round((s.disk.used / s.disk.total) * 100) : null);
+  const cache = $derived(s?.disk?.cache ?? null);
+  const cachePct = $derived(cache?.limit ? Math.min(100, (cache.bytes / cache.limit) * 100) : null);
+  // The disk itself running out matters more than the cache reaching its own limit (that's normal: LRU eviction).
+  const diskLow = $derived(!!s?.disk && s.disk.free / s.disk.total < 0.05);
 </script>
 
 <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
   <div class="card p-4">
-    <p class="text-xs font-medium uppercase tracking-wide text-zinc-500">Cached</p>
+    <p class="text-xs font-medium uppercase tracking-wide text-zinc-500">Auto-updated</p>
     <p class="mt-1 text-xl font-semibold tabular-nums">
-      {s?.totals.cached ?? 0}<span class="text-sm font-normal text-zinc-500"> / {s?.totals.selected ?? 0} apps</span>
+      {s?.totals.cached ?? 0}<span class="text-sm font-normal text-zinc-500"> / {s?.totals.selected ?? 0} games ready</span>
     </p>
-    <p class="text-xs text-zinc-500">{fmtBytes(s?.totals.cachedBytes ?? 0)}</p>
+    <p class="text-xs text-zinc-500">{fmtBytes(s?.totals.selectedBytes ?? 0)} in total</p>
   </div>
 
   <div class="card p-4">
-    <p class="text-xs font-medium uppercase tracking-wide text-zinc-500">Cache disk</p>
-    {#if s?.disk}
-      <p class="mt-1 text-xl font-semibold tabular-nums">{fmtBytes(s.disk.free)} <span class="text-sm font-normal text-zinc-500">free</span></p>
-      <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-        <div class="h-full rounded-full {diskPct! > 90 ? 'bg-red-500' : 'bg-sky-600'}" style="width: {diskPct}%"></div>
-      </div>
-    {:else}
+    <p class="text-xs font-medium uppercase tracking-wide text-zinc-500">Cache</p>
+    {#if !s?.disk}
       <p class="mt-1 text-sm text-zinc-500">Not mounted</p>
+    {:else if !cache}
+      <p class="mt-1 text-sm text-zinc-500">Measuring…</p>
+    {:else}
+      <p class="mt-1 text-xl font-semibold tabular-nums">
+        {fmtBytes(cache.bytes)}{#if cache.limit}<span class="text-sm font-normal text-zinc-500"> / {fmtBytes(cache.limit)}</span>{/if}
+      </p>
+      {#if cachePct !== null}
+        <div
+          class="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
+          title={cachePct >= 95 ? 'At the limit: LANCache removes the least recently used games to make room' : ''}
+        >
+          <div class="h-full rounded-full {cachePct >= 95 ? 'bg-amber-500' : 'bg-sky-600'}" style="width: {cachePct}%"></div>
+        </div>
+      {/if}
+      <p class="mt-1 text-xs {diskLow ? 'font-medium text-red-600 dark:text-red-400' : 'text-zinc-500'}">
+        {fmtBytes(s.disk.free)} free on disk{diskLow ? ' (low)' : ''}
+      </p>
     {/if}
   </div>
 

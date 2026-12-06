@@ -47,6 +47,8 @@ services:
       PICS_POLL_SECONDS: ${PICS_POLL_SECONDS:-60}
       FULL_CHECK_MINUTES: ${FULL_CHECK_MINUTES:-15}
       TZ: ${TZ:-UTC}
+      # Same limit as the lancache service, for the cache usage bar.
+      CACHE_DISK_SIZE: ${CACHE_DISK_SIZE:-350g}
       APP_UID: ${APP_UID:-33}
       APP_GID: ${APP_GID:-33}
     volumes:

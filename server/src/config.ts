@@ -8,6 +8,14 @@ function int(name: string, fallback: number): number {
   return n;
 }
 
+/** nginx-style size ("350g", "500m", "1t") → bytes. */
+export function parseSize(raw: string | undefined): number | null {
+  const m = /^\s*(\d+(?:\.\d+)?)\s*([kmgt]?)b?\s*$/i.exec(raw ?? '');
+  if (!m) return null;
+  const mult = { '': 1, k: 1024, m: 1024 ** 2, g: 1024 ** 3, t: 1024 ** 4 }[m[2].toLowerCase() as '' | 'k' | 'm' | 'g' | 't'];
+  return Math.round(Number(m[1]) * mult);
+}
+
 const dataDir = process.env.DATA_DIR ?? path.resolve('data');
 
 export const config = {
@@ -27,6 +35,8 @@ export const config = {
   steamCdnHost: process.env.STEAM_CDN_HOST ?? 'lancache.steamcontent.com',
   /** Mounted cache volume, only used to report disk usage. */
   cacheMountPath: process.env.CACHE_MOUNT_PATH ?? '/cache',
+  /** LANCache's size limit (same CACHE_DISK_SIZE as the lancache service). */
+  cacheLimitBytes: parseSize(process.env.CACHE_DISK_SIZE),
   /** LANCache access log (mounted read-only), feeds the network graph. */
   lancacheLogPath: process.env.LANCACHE_LOG ?? '/lancache-logs/access.log',
 

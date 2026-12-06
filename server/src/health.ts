@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import { Resolver } from 'node:dns/promises';
 import { request } from 'undici';
 import { config } from './config.ts';
@@ -49,12 +50,73 @@ export async function checkLancache() {
   }
 }
 
+// ---------- cache folder size ----------
+// statfs reports the whole disk (OS included), so also measure LANCache's own files.
+// A full walk is a few seconds even for hundreds of thousands of files; done in the
+// background every 15 min and after a purge.
+
+let cacheUsage: { bytes: number; files: number; at: number } | null = null;
+let measuring = false;
+let measureAgain = false;
+
+async function walk(dir: string, acc: { bytes: number; files: number }) {
+  let handle;
+  try {
+    handle = await fs.opendir(dir);
+  } catch {
+    return;
+  }
+  for await (const entry of handle) {
+    const p = path.join(dir, entry.name);
+    if (entry.isDirectory()) await walk(p, acc);
+    else if (entry.isFile()) {
+      try {
+        acc.bytes += (await fs.stat(p)).size;
+        acc.files++;
+      } catch {
+        /* evicted mid-walk */
+      }
+    }
+  }
+}
+
+export async function measureCache() {
+  if (measuring) {
+    measureAgain = true;
+    return;
+  }
+  measuring = true;
+  try {
+    const acc = { bytes: 0, files: 0 };
+    await walk(path.join(config.cacheMountPath, 'cache'), acc);
+    cacheUsage = { ...acc, at: Date.now() };
+  } finally {
+    measuring = false;
+    if (measureAgain) {
+      measureAgain = false;
+      void measureCache();
+    }
+  }
+}
+
+export function startCacheMeasure() {
+  void measureCache();
+  setInterval(() => void measureCache(), 15 * 60_000).unref();
+}
+
 export async function diskUsage() {
   try {
     const s = await fs.statfs(config.cacheMountPath);
     const total = s.blocks * s.bsize;
     const free = s.bavail * s.bsize;
-    return { path: config.cacheMountPath, total, free, used: total - free };
+    return {
+      path: config.cacheMountPath,
+      total,
+      free,
+      used: total - free,
+      cache: cacheUsage ? { ...cacheUsage, limit: config.cacheLimitBytes } : null,
+      measuring,
+    };
   } catch {
     return null;
   }

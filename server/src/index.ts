@@ -5,7 +5,7 @@ import fastifyStatic from '@fastify/static';
 import { config } from './config.ts';
 import { db, defaultSettings, getSettings, kv, type AppRow, type Settings } from './db.ts';
 import { bus, type ServerEvent } from './events.ts';
-import { checkDns, checkLancache, diskUsage } from './health.ts';
+import { checkDns, checkLancache, diskUsage, startCacheMeasure } from './health.ts';
 import { metricsHistory, prune, RANGES, startMetrics, topGames, type RangeKey } from './metrics.ts';
 import { netcacheStatus, networkApps, startNetcache, unknownNetworkDepots } from './netcache.ts';
 import { purgeApp, purgeStatus, purgeSupport } from './purge.ts';
@@ -34,10 +34,11 @@ app.get('/healthz', async () => ({ ok: true }));
 // ---------- status ----------
 app.get('/api/status', async () => {
   const [dns, lancache, disk] = await Promise.all([checkDns(), checkLancache(), diskUsage()]);
+  // Same numbers as the Games tab header: all auto-updated games and their total size.
   const totals = db.prepare(
     `SELECT COUNT(*) AS selected,
-            SUM(CASE WHEN status = 'cached' THEN 1 ELSE 0 END) AS cached,
-            COALESCE(SUM(CASE WHEN status = 'cached' THEN size_bytes ELSE 0 END), 0) AS cachedBytes
+            COALESCE(SUM(CASE WHEN status = 'cached' THEN 1 ELSE 0 END), 0) AS cached,
+            COALESCE(SUM(size_bytes), 0) AS selectedBytes
      FROM apps WHERE selected = 1`,
   ).get();
   return {
@@ -369,6 +370,7 @@ startWatcher();
 startStats();
 startNetcache();
 startMetrics();
+startCacheMeasure();
 steam.resume();
 
 await app.listen({ host: '0.0.0.0', port: config.port });
