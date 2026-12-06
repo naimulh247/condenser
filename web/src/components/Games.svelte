@@ -1,0 +1,237 @@
+<script lang="ts">
+  import { api, fmtAgo, fmtBytes, fmtMbps, type LibraryApp } from '../lib/api';
+  import { live } from '../lib/live.svelte';
+  import StatusBadge from './StatusBadge.svelte';
+
+  type Sort = 'recent' | 'playtime' | 'name';
+
+  let apps = $state<LibraryApp[]>([]);
+  let loading = $state(true);
+  let error = $state<string | null>(null);
+  let query = $state('');
+  let sort = $state<Sort>('recent');
+  let limit = $state(60);
+  let pending = $state(new Set<number>());
+  let confirmRemove = $state<number | null>(null);
+  let brokenArt = $state(new Set<number>());
+
+  async function load(refresh = false) {
+    try {
+      const res = await api.library(refresh);
+      apps = res.apps;
+      error = res.ownedError;
+    } catch (e) {
+      error = (e as Error).message;
+    } finally {
+      loading = false;
+    }
+  }
+
+  $effect(() => {
+    void live.appsVersion;
+    void load();
+  });
+
+  // Problems first, then running/queued, then by name.
+  const order: Record<string, number> = { error: 0, outdated: 1, running: 2, queued: 3, pending: 4, cached: 5 };
+  const cached = $derived(
+    apps
+      .filter((a) => a.selected)
+      .sort((a, b) => (order[a.status ?? 'pending'] ?? 9) - (order[b.status ?? 'pending'] ?? 9) || a.name.localeCompare(b.name)),
+  );
+  const cachedSize = $derived(cached.reduce((s, a) => s + (a.sizeBytes ?? 0), 0));
+
+  const library = $derived.by(() => {
+    const q = query.trim().toLowerCase();
+    return apps
+      .filter((a) => !a.selected && (!q || a.name.toLowerCase().includes(q) || String(a.appId) === q))
+      .sort((a, b) =>
+        sort === 'name'
+          ? a.name.localeCompare(b.name)
+          : sort === 'playtime'
+            ? b.playtimeMinutes - a.playtimeMinutes
+            : (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0),
+      );
+  });
+
+  async function setSelected(app: LibraryApp, selected: boolean) {
+    pending = new Set(pending).add(app.appId);
+    try {
+      await api.select([app.appId], selected);
+      app.selected = selected;
+      if (!selected) confirmRemove = null;
+    } catch (e) {
+      error = (e as Error).message;
+    } finally {
+      pending.delete(app.appId);
+      pending = new Set(pending);
+    }
+  }
+
+  function askRemove(app: LibraryApp) {
+    if (confirmRemove === app.appId) return void setSelected(app, false);
+    confirmRemove = app.appId;
+    setTimeout(() => {
+      if (confirmRemove === app.appId) confirmRemove = null;
+    }, 4000);
+  }
+
+  const art = (id: number) => `https://cdn.cloudflare.steamstatic.com/steam/apps/${id}/capsule_184x69.jpg`;
+  const progressFor = (id: number) => (live.progress?.appId === id ? live.progress : null);
+  const hours = (m: number) => (m < 60 ? `${m}m` : `${Math.round(m / 60).toLocaleString()}h`);
+</script>
+
+{#snippet capsule(app: LibraryApp, cls: string)}
+  {#if !brokenArt.has(app.appId)}
+    <img
+      src={art(app.appId)}
+      alt=""
+      loading="lazy"
+      class="{cls} shrink-0 rounded-md bg-zinc-200 object-cover dark:bg-zinc-800"
+      onerror={() => (brokenArt = new Set(brokenArt).add(app.appId))}
+    />
+  {:else}
+    <div class="{cls} grid shrink-0 place-items-center rounded-md bg-zinc-200 dark:bg-zinc-800">
+      {#if app.icon}<img src={app.icon} alt="" class="size-6 rounded" />{/if}
+    </div>
+  {/if}
+{/snippet}
+
+{#if error}
+  <p class="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">{error}</p>
+{/if}
+
+<!-- ───────── Cached games ───────── -->
+<section>
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h2 class="text-base font-semibold">Cached games</h2>
+      <p class="text-sm text-zinc-500">
+        {cached.length} game{cached.length === 1 ? '' : 's'} · {fmtBytes(cachedSize)} · kept up to date automatically
+      </p>
+    </div>
+    {#if cached.length}
+      <button class="btn-ghost" onclick={() => api.checkNow()}>Check for updates</button>
+    {/if}
+  </div>
+
+  <div class="card mt-3 divide-y divide-zinc-100 overflow-hidden dark:divide-zinc-800">
+    {#if loading}
+      <p class="p-6 text-center text-sm text-zinc-500">Loading your library…</p>
+    {:else if !cached.length}
+      <div class="p-8 text-center">
+        <p class="font-medium">No games cached yet</p>
+        <p class="mt-1 text-sm text-zinc-500">Add games from your library below. They download into the cache once, then every PC on your network installs them at LAN speed.</p>
+      </div>
+    {/if}
+
+    {#each cached as app (app.appId)}
+      {@const p = progressFor(app.appId)}
+      {@const busy = app.status === 'running' || app.status === 'queued'}
+      <div class="flex items-center gap-4 px-4 py-3">
+        {@render capsule(app, 'h-[45px] w-[120px] max-sm:hidden')}
+
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2">
+            <p class="truncate font-medium">{app.name}</p>
+            <StatusBadge status={app.status} />
+          </div>
+
+          {#if p && app.status === 'running'}
+            <div class="mt-1.5 flex items-center gap-3">
+              <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
+                <div
+                  class="h-full rounded-full bg-sky-600 transition-[width] duration-300"
+                  style="width: {p.bytesTotal ? (p.bytesDone / p.bytesTotal) * 100 : 0}%"
+                ></div>
+              </div>
+              <span class="shrink-0 text-xs tabular-nums text-zinc-500">
+                {#if p.phase === 'downloading'}{fmtBytes(p.bytesDone)} / {fmtBytes(p.bytesTotal)} · {fmtMbps(p.bytesPerSec)}{:else}Preparing…{/if}
+              </span>
+            </div>
+          {:else}
+            <p class="mt-0.5 truncate text-xs text-zinc-500">
+              {#if app.lastError}<span class="text-red-600 dark:text-red-400">{app.lastError}</span>
+              {:else if app.status === 'queued'}Waiting in queue…
+              {:else if app.cachedAt}{fmtBytes(app.sizeBytes)} · updated {fmtAgo(app.cachedAt)} · checked {fmtAgo(app.checkedAt)}
+              {:else}Waiting for first download{/if}
+            </p>
+          {/if}
+        </div>
+
+        <div class="flex shrink-0 items-center gap-1">
+          {#if busy}
+            <button class="btn-ghost px-2 py-1 text-xs" onclick={() => api.cancel(app.appId)}>Cancel</button>
+          {:else}
+            <button class="btn-ghost px-2 py-1 text-xs" onclick={() => api.prefill([app.appId])} title="Check for a new build and download it now">
+              {app.status === 'error' ? 'Retry' : 'Update'}
+            </button>
+          {/if}
+          <button
+            class="btn px-2 py-1 text-xs {confirmRemove === app.appId
+              ? 'bg-red-600 text-white hover:bg-red-500'
+              : 'text-zinc-500 hover:bg-zinc-100 hover:text-red-600 dark:hover:bg-zinc-800'}"
+            disabled={pending.has(app.appId)}
+            onclick={() => askRemove(app)}
+            title="Stop caching and stop auto-updates (cached data ages out on its own)"
+          >
+            {confirmRemove === app.appId ? 'Confirm' : 'Remove'}
+          </button>
+        </div>
+      </div>
+    {/each}
+  </div>
+</section>
+
+<!-- ───────── Library ───────── -->
+<section class="mt-8">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h2 class="text-base font-semibold">Add from your library</h2>
+      <p class="text-sm text-zinc-500">{library.length.toLocaleString()} games not cached yet</p>
+    </div>
+    <div class="flex w-full items-center gap-2 sm:w-auto">
+      <input class="input sm:w-64" placeholder="Search your library…" bind:value={query} />
+      <select class="input w-auto" bind:value={sort} aria-label="Sort library">
+        <option value="recent">Recently played</option>
+        <option value="playtime">Most played</option>
+        <option value="name">A–Z</option>
+      </select>
+      <button class="btn-ghost shrink-0" onclick={() => load(true)} title="Re-fetch owned games from Steam" aria-label="Refresh library">
+        <svg viewBox="0 0 20 20" class="size-4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 4v3.5h-3.5" /></svg>
+      </button>
+    </div>
+  </div>
+
+  {#if !loading && !library.length}
+    <p class="card mt-3 p-6 text-center text-sm text-zinc-500">{query ? 'No games match your search.' : 'Every game in your library is cached.'}</p>
+  {/if}
+
+  <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    {#each library.slice(0, limit) as app (app.appId)}
+      <div class="card flex items-center gap-3 p-2.5 pr-3">
+        {@render capsule(app, 'h-[38px] w-[100px]')}
+        <div class="min-w-0 flex-1">
+          <p class="truncate text-sm font-medium" title={app.name}>{app.name}</p>
+          <p class="truncate text-xs text-zinc-500">
+            {app.playtimeMinutes ? `${hours(app.playtimeMinutes)} played` : 'Never played'}{app.lastPlayed ? ` · ${fmtAgo(app.lastPlayed)}` : ''}
+          </p>
+        </div>
+        <button
+          class="btn shrink-0 border border-sky-600/30 px-2.5 py-1 text-xs text-sky-700 hover:bg-sky-600 hover:text-white dark:text-sky-400"
+          disabled={pending.has(app.appId)}
+          onclick={() => setSelected(app, true)}
+          aria-label="Cache {app.name}"
+        >
+          {pending.has(app.appId) ? 'Adding…' : '+ Cache'}
+        </button>
+      </div>
+    {/each}
+  </div>
+
+  {#if library.length > limit}
+    <div class="mt-4 text-center">
+      <button class="btn-ghost" onclick={() => (limit += 60)}>Show more ({(library.length - limit).toLocaleString()} more)</button>
+    </div>
+  {/if}
+</section>
