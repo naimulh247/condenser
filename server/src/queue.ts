@@ -183,7 +183,7 @@ class PrefillQueue {
       if (result.failed > 0) {
         const msg = `${result.failed} chunk(s) failed — will retry on next check`;
         setStatus(appId, 'error', msg);
-        if (finishRun('error', result, msg) === 1) bus.notify('warn', `${plan.name} didn't finish caching`, msg, appId);
+        if (finishRun('error', result, msg) === 1) bus.notify('warn', 'failed', `${plan.name} didn't finish caching`, msg, appId);
         bus.log('warn', `${plan.name}: ${msg}`);
       } else {
         db.prepare('UPDATE apps SET cached_at = ? WHERE app_id = ?').run(Date.now(), appId);
@@ -192,6 +192,7 @@ class PrefillQueue {
         bus.log('info', `${plan.name}: cached ${fmtBytes(result.bytesDone)} (${result.hits} hit / ${result.misses} miss)`);
         bus.notify(
           'success',
+          'ready',
           reason === 'update' || reason === 'scheduled' ? `${plan.name} update is ready on your LAN` : `${plan.name} is cached`,
           `${fmtBytes(result.bytesDone)} downloaded`,
           appId,
@@ -211,7 +212,7 @@ class PrefillQueue {
         bus.log('info', `${this.current.name}: cancelled`);
       } else {
         setStatus(appId, 'error', msg);
-        if (finishRun('error', this.current.progress ?? {}, msg) === 1) bus.notify('error', `${this.current.name} failed to cache`, msg, appId);
+        if (finishRun('error', this.current.progress ?? {}, msg) === 1) bus.notify('error', 'failed', `${this.current.name} failed to cache`, msg, appId);
         bus.log('error', `${this.current.name}: ${msg}`);
       }
     } finally {

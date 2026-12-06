@@ -11,6 +11,7 @@ import { metricsHistory, prune, RANGES, startMetrics, topGames, type RangeKey } 
 import { netcacheStatus, networkApps, startNetcache, unknownNetworkDepots } from './netcache.ts';
 import { purgeApp, purgeStatus, purgeSupport } from './purge.ts';
 import { gameDetail } from './gamedetail.ts';
+import { sendWebhook, startNotifier } from './notifier.ts';
 import { IPV4, setClientName } from './clients.ts';
 import { queue } from './queue.ts';
 import { clock } from './schedule.ts';
@@ -340,6 +341,18 @@ app.get<{ Params: { appId: string } }>('/api/games/:appId', async (req, reply) =
   return gameDetail(id);
 });
 
+/** Send a test message to the given (or saved) webhook; reports the error if it fails. */
+app.post<{ Body: { url?: string } }>('/api/notify/test', async (req, reply) => {
+  const url = req.body?.url || getSettings().discordWebhook;
+  if (!url) return reply.code(400).send({ error: 'No webhook URL set' });
+  try {
+    await sendWebhook(url, { kind: 'success', title: 'Condenser is connected', body: "You'll get messages here when games are ready or something fails.", ts: Date.now() });
+    return { ok: true };
+  } catch (err) {
+    return reply.code(502).send({ error: (err as Error).message });
+  }
+});
+
 app.post('/api/check-now', async () => {
   fullCheck();
   return { ok: true };
@@ -376,6 +389,8 @@ app.put<{ Body: Partial<Settings> }>('/api/settings', {
         scheduleStart: { type: 'string', pattern: '^([01]?\\d|2[0-3]):[0-5]\\d$' },
         scheduleEnd: { type: 'string', pattern: '^([01]?\\d|2[0-3]):[0-5]\\d$' },
         bandwidthMbps: { type: 'integer', minimum: 0, maximum: 100000 },
+        discordWebhook: { type: 'string', maxLength: 500, pattern: '^(https?://\\S+)?$' },
+        notifyCategories: { type: 'array', items: { enum: ['ready', 'failed', 'deleted'] }, uniqueItems: true },
       },
       additionalProperties: false,
     },
@@ -410,6 +425,7 @@ db.exec("DELETE FROM runs WHERE status = 'up_to_date' AND reason IN ('scheduled'
 startWatcher();
 startStats();
 startNetcache();
+startNotifier();
 startMetrics();
 startCacheMeasure();
 steam.resume();

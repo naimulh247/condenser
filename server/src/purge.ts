@@ -209,7 +209,7 @@ export async function purgeApp(appId: number): Promise<PurgeResult> {
     }
 
     const result = { appId, name, depots: depots.size, chunks: chunks.size, files, bytes, mismatched };
-    bus.notify('success', `${name} deleted from the cache`, `${fmtBytes(bytes)} freed`, appId);
+    bus.notify('success', 'deleted', `${name} deleted from the cache`, `${fmtBytes(bytes)} freed`, appId);
     bus.log(
       'info',
       `${name}: deleted ${files.toLocaleString()} cache file(s), ${fmtBytes(bytes)} freed` +

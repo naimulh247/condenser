@@ -7,6 +7,7 @@
   import Toaster from './components/Toaster.svelte';
   import GameDetail from './components/GameDetail.svelte';
   import { setFaviconBadge } from './lib/favicon';
+  import { showBrowserNotice } from './lib/browserNotify';
   import Games from './components/Games.svelte';
   import Stats from './components/Stats.svelte';
   import Activity from './components/Activity.svelte';
@@ -68,7 +69,11 @@
       cur && p && p.bytesTotal ? `${Math.floor((p.bytesDone / p.bytesTotal) * 100)}% · ${cur.name} · Condenser` : cur ? `${cur.name} · Condenser` : 'Condenser';
   });
 
-  onMount(() => live.start());
+  onMount(() => {
+    live.noticeListeners.add(showBrowserNotice);
+    live.start();
+    return () => live.noticeListeners.delete(showBrowserNotice);
+  });
   onDestroy(() => live.stop());
 </script>
 

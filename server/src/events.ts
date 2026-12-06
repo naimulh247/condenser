@@ -27,7 +27,11 @@ export interface Notice {
   title: string;
   body?: string;
   appId?: number;
+  /** What it's about, for choosing which notices go to Discord. */
+  category: NoticeCategory;
 }
+
+export type NoticeCategory = 'ready' | 'failed' | 'deleted' | 'test';
 
 class Bus extends EventEmitter {
   private recentLogs: Extract<ServerEvent, { type: 'log' }>['data'][] = [];
@@ -47,8 +51,8 @@ class Bus extends EventEmitter {
     this.publish({ type: 'log', data: { ts: Date.now(), level, msg } });
   }
 
-  notify(kind: Notice['kind'], title: string, body?: string, appId?: number) {
-    const notice: Notice = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, ts: Date.now(), kind, title, body, appId };
+  notify(kind: Notice['kind'], category: NoticeCategory, title: string, body?: string, appId?: number) {
+    const notice: Notice = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, ts: Date.now(), kind, category, title, body, appId };
     this.publish({ type: 'notify', data: notice });
     this.emit('notice', notice);
   }

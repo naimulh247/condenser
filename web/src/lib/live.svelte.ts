@@ -16,6 +16,7 @@ import { toasts } from './toast.svelte';
 
 export interface Notice {
   id: string;
+  category?: 'ready' | 'failed' | 'deleted' | 'test';
   ts: number;
   kind: 'success' | 'info' | 'warn' | 'error';
   title: string;

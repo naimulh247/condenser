@@ -106,6 +106,10 @@ export interface Settings {
   scheduleEnd: string; // "HH:MM"
   /** Prefill speed limit in Mbit/s; 0 = unlimited. */
   bandwidthMbps: number;
+  /** Discord (or compatible) webhook for notices; empty = off. */
+  discordWebhook: string;
+  /** Which notice categories to send there. */
+  notifyCategories: ('ready' | 'failed' | 'deleted')[];
 }
 
 export const defaultSettings: Settings = {
@@ -118,6 +122,8 @@ export const defaultSettings: Settings = {
   scheduleStart: '01:00',
   scheduleEnd: '07:00',
   bandwidthMbps: 0,
+  discordWebhook: '',
+  notifyCategories: ['ready', 'failed'],
 };
 
 export function getSettings(): Settings {

@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api, type Settings } from '../lib/api';
   import { live } from '../lib/live.svelte';
+  import { browserNotifyEnabled, browserNotifySupported, setBrowserNotify } from '../lib/browserNotify';
 
   let s = $state<Settings | null>(null);
   let languages = $state('');
@@ -47,6 +48,52 @@
     { days: 365, label: '1 year' },
   ];
   let retentionMsg = $state<string | null>(null);
+
+  // ---- notifications ----
+  const CATEGORIES = [
+    { id: 'ready', label: 'A game or update is ready on the LAN' },
+    { id: 'failed', label: 'A download failed' },
+    { id: 'deleted', label: 'A game was deleted from the cache' },
+  ] as const;
+  let showHook = $state(false);
+  let hookMsg = $state<{ ok: boolean; text: string } | null>(null);
+  let browserOn = $state(browserNotifyEnabled());
+  let browserMsg = $state<string | null>(null);
+  const browserSupported = browserNotifySupported();
+
+  function flashHook(ok: boolean, text: string) {
+    hookMsg = { ok, text };
+    setTimeout(() => (hookMsg = null), 4000);
+  }
+  async function saveNotify(e: SubmitEvent) {
+    e.preventDefault();
+    if (!s) return;
+    try {
+      const next = await api.saveSettings({ discordWebhook: s.discordWebhook.trim(), notifyCategories: s.notifyCategories });
+      s = { ...s, ...next };
+      flashHook(true, 'Saved');
+    } catch (err) {
+      flashHook(false, (err as Error).message);
+    }
+  }
+  async function testHook() {
+    if (!s?.discordWebhook.trim()) return flashHook(false, 'Paste a webhook URL first');
+    try {
+      await api.testWebhook(s.discordWebhook.trim());
+      flashHook(true, 'Test message sent. Check the channel.');
+    } catch (err) {
+      flashHook(false, (err as Error).message);
+    }
+  }
+  function toggleCategory(id: (typeof CATEGORIES)[number]['id']) {
+    if (!s) return;
+    s.notifyCategories = s.notifyCategories.includes(id) ? s.notifyCategories.filter((c) => c !== id) : [...s.notifyCategories, id];
+  }
+  async function toggleBrowser() {
+    const r = await setBrowserNotify(!browserOn);
+    browserOn = r === 'on';
+    browserMsg = r === 'denied' ? 'Notifications are blocked for this site in your browser settings.' : null;
+  }
 
   // ---- download schedule & speed ----
   let scheduleMsg = $state<{ ok: boolean; text: string } | null>(null);
@@ -171,6 +218,58 @@
       <div class="flex items-center gap-3">
         <button class="btn-primary">Save</button>
         {#if scheduleMsg}<span class="text-xs {scheduleMsg.ok ? 'text-emerald-600' : 'text-red-600'}">{scheduleMsg.text}</span>{/if}
+      </div>
+    {/if}
+  </form>
+
+  <form class="card space-y-4 p-5 text-sm" onsubmit={saveNotify}>
+    <div>
+      <h2 class="font-semibold">Notifications</h2>
+      <p class="mt-1 text-xs text-zinc-500">Get told when updates are ready or something fails, even with this page closed.</p>
+    </div>
+    {#if s}
+      <label class="block">
+        <span class="mb-1 block text-zinc-600 dark:text-zinc-400">Discord webhook URL</span>
+        <span class="flex gap-2">
+          <input
+            class="input font-mono text-xs"
+            type={showHook ? 'text' : 'password'}
+            bind:value={s.discordWebhook}
+            placeholder="https://discord.com/api/webhooks/…"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="button" class="btn-ghost shrink-0 px-2 text-xs" onclick={() => (showHook = !showHook)}>{showHook ? 'Hide' : 'Show'}</button>
+        </span>
+        <span class="mt-1 block text-xs text-zinc-500">In Discord: channel settings → Integrations → Webhooks → New webhook → Copy URL.</span>
+      </label>
+      <fieldset class="space-y-1.5">
+        <legend class="mb-1 text-zinc-600 dark:text-zinc-400">Send a message when</legend>
+        {#each CATEGORIES as c (c.id)}
+          <label class="flex items-center gap-2">
+            <input type="checkbox" class="accent-sky-600" checked={s.notifyCategories.includes(c.id)} onchange={() => toggleCategory(c.id)} />
+            {c.label}
+          </label>
+        {/each}
+      </fieldset>
+      <div class="flex flex-wrap items-center gap-2">
+        <button class="btn-primary">Save</button>
+        <button type="button" class="btn border border-zinc-300 dark:border-zinc-700" onclick={testHook}>Send test</button>
+        {#if hookMsg}<span class="text-xs {hookMsg.ok ? 'text-emerald-600' : 'text-red-600'}" role="status">{hookMsg.text}</span>{/if}
+      </div>
+
+      <div class="border-t border-zinc-100 pt-4 dark:border-zinc-800">
+        {#if browserSupported}
+          <label class="flex items-center gap-2">
+            <input type="checkbox" class="accent-sky-600" checked={browserOn} onchange={toggleBrowser} />
+            Desktop notifications in this browser (when this tab is in the background)
+          </label>
+          {#if browserMsg}<p class="mt-1 text-xs text-red-600">{browserMsg}</p>{/if}
+        {:else}
+          <p class="text-xs text-zinc-500">
+            Desktop notifications need HTTPS (or localhost), and this page is plain HTTP. Use Discord above, or put Condenser behind an HTTPS reverse proxy.
+          </p>
+        {/if}
       </div>
     {/if}
   </form>

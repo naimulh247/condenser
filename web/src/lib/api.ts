@@ -219,6 +219,9 @@ export interface Settings {
   scheduleEnd: string;
   /** Mbit/s, 0 = unlimited */
   bandwidthMbps: number;
+  /** Discord (or compatible) webhook URL; empty = off. */
+  discordWebhook: string;
+  notifyCategories: ('ready' | 'failed' | 'deleted')[];
   /** Server's current "HH:MM" (read-only, for the schedule UI). */
   serverClock?: string;
 }
@@ -254,6 +257,7 @@ export const api = {
     if (opts.limit) q.set('limit', String(opts.limit));
     return call<RunsPage>('GET', `/api/runs?${q}`);
   },
+  testWebhook: (url?: string) => call<{ ok: boolean }>('POST', '/api/notify/test', { url }),
   renameClient: (ip: string, name: string) => call('PUT', `/api/clients/${ip}/name`, { name }),
   game: (appId: number) => call<GameDetail>('GET', `/api/games/${appId}`),
   metrics: (range: MetricsRange) => call<MetricsHistory>('GET', `/api/metrics?range=${range}`),
