@@ -1,0 +1,75 @@
+# Steam Cacher
+
+A LANCache instance plus a small web app that logs into Steam, lets you pick games
+from your library, **prefills** them into the cache, and keeps them updated
+automatically. Any PC on the network that uses your AdGuard DNS then installs and
+updates those games at LAN speed, with no per-device setup.
+
+```
+LAN clients ──DNS──▶ AdGuard ── lancache.steamcontent.com → CACHE_IP
+     └──HTTP──▶ lancache (:80) ──miss──▶ Steam CDN
+                    ▲
+steam-cacher (:8080) ┘  pulls every chunk through the cache, discards the data
+```
+
+## Deploy
+
+```sh
+cp .env.example .env          # set CACHE_IP, CACHE_ROOT, SECRET_KEY, WEB_PASSWORD
+mkdir -p /srv/lancache/{cache,logs}
+docker compose up -d --build
+```
+
+Open `http://<host>:8080` and sign in with the Steam Mobile app QR code (or
+password + Steam Guard). Tick the games you want cached.
+
+### AdGuard Home
+
+**Filters → DNS rewrites → Add DNS rewrite**
+
+| Domain | Answer |
+|---|---|
+| `lancache.steamcontent.com` | your `CACHE_IP` |
+
+That's the whole upstream list for Steam ([uklans/cache-domains `steam.txt`](https://github.com/uklans/cache-domains/blob/master/steam.txt)).
+When a Steam client sees that name resolve to a LAN address, it sends its content
+downloads to the cache. Restart Steam on clients after adding the rewrite.
+
+## How it works
+
+- **Prefill.** For each selected game: read the depots and current manifest IDs via
+  PICS, then filter by OS, language and 32/64-bit (Settings tab). Depots you don't own
+  are skipped (a depot key request is the ownership check). The app downloads each
+  manifest and requests every chunk from `http://lancache/depot/<id>/chunk/<sha>`
+  with `Host: lancache.steamcontent.com` and `User-Agent: Valve/Steam HTTP Client 1.0`.
+  LANCache stores Steam content under a key built from that user-agent plus the URL
+  path, so prefilled chunks are the same cache entries real clients ask for.
+- **Updates.** Every 60s the app asks Steam for its PICS change list and re-queues any
+  selected game that changed. Every 15 min it re-checks all selected games as a safety
+  net. It only downloads depots whose manifest ID changed, and chunks that are already
+  cached come back as fast HITs.
+- **Stats.** Once a second the app reads LANCache's access log (mounted read-only) to split traffic
+  into internet downloads (cache misses) and LAN clients, and reads `/proc/diskstats` for the
+  cache disk. It also keeps hit-rate totals per day and per client IP, with names from AdGuard
+  reverse DNS. All of this is on the Stats tab. Network speeds are shown in Mbps, like speedtest.net.
+- **State.** SQLite in the `steam-cacher-data` volume holds selections, which
+  manifest is cached for each depot, run history, and the Steam refresh token
+  (AES-256-GCM, keyed by `SECRET_KEY`).
+
+## Development
+
+```sh
+pnpm install
+SECRET_KEY=dev-secret-0123456789 CACHE_MOUNT_PATH=/ pnpm dev:server   # :8080
+pnpm dev:web                                                          # :5173, proxies /api
+pnpm check
+```
+
+## Limitations
+
+- Only the public branch is cached. Betas and password-protected branches are not.
+- Shared redistributable depots (DirectX, VC++ runtimes) are skipped. Clients still
+  fetch those from Steam, but they're small.
+- The cache evicts the least-recently-used content once it reaches `CACHE_DISK_SIZE`.
+  The app doesn't notice evictions; call
+  `POST /api/prefill/:id/reset` to make an app re-pull everything on its next run.
