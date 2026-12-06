@@ -71,6 +71,17 @@ downloads to the cache. Restart Steam on clients after adding the rewrite.
   first run is mostly cache hits. Prefill requests send
   `Referer: steam-cacher-prefill`, which LANCache logs, so they aren't counted as PC
   downloads.
+- **Deleting a game from the cache.** On the Games tab, **Remove → Delete from cache**
+  (or **Delete** on a network-cached game) removes the game's files from LANCache.
+  LANCache has no purge API, so Condenser computes each chunk's nginx cache file path
+  (MD5 of `steam` + `/depot/<id>/chunk/<sha>` + the 1 MiB slice range). It only deletes
+  a file after checking that the file's stored `KEY:` header matches. Chunks come from
+  the LANCache log history, which includes older builds, plus the current build's
+  manifests from Steam. The container runs as uid 33 (LANCache's `www-data`) with the
+  cache mounted writable so it can delete these files. Set `APP_UID`/`APP_GID` if your
+  LANCache uses a different owner. Disk space is freed immediately. LANCache's own size
+  accounting catches up as old entries age out, or straight away if you restart the
+  `lancache` container.
 - **State.** SQLite in the `steam-cacher-data` volume holds selections, which
   manifest is cached for each depot, run history, and the Steam refresh token
   (AES-256-GCM, keyed by `SECRET_KEY`).
@@ -93,6 +104,9 @@ pnpm check
   The app doesn't notice evictions; call
   `POST /api/prefill/:id/reset` to make an app re-pull everything on its next run.
   The same applies to "Cached by your network": a game stays listed after eviction.
+- Deleting from the cache only finds chunks that appear in the LANCache log or in the
+  current build. Chunks from builds downloaded before the log began can't be found;
+  LANCache evicts them on its own over time.
 - Network-cached sizes count what PCs pulled from Steam, so a partial install (only some
   depots or languages) shows as partly cached. The log doesn't record which game
   version a chunk belongs to.
