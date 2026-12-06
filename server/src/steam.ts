@@ -228,7 +228,12 @@ class SteamService {
 
   async ownedApps(force = false): Promise<OwnedApp[]> {
     if (!force && this.ownedCache && Date.now() - this.ownedCache.at < 10 * 60_000) return this.ownedCache.apps;
-    await this.waitOnline(15_000);
+    // Only worth waiting while a login is actually in progress; otherwise fail fast so the
+    // library still shows the games Condenser already knows about.
+    if (this.state !== 'online') {
+      if (this.state !== 'connecting') throw new Error(this.state === 'error' ? `Steam error: ${this.lastError}` : 'Steam is not logged in');
+      await this.waitOnline(8_000);
+    }
     // skipUnvettedApps exists in steam-user 5.x but not in @types/steam-user yet.
     const opts = { includePlayedFreeGames: true, includeFreeSub: true, skipUnvettedApps: false };
     const res = await this.client.getUserOwnedApps(this.client.steamID!, opts as { includePlayedFreeGames: boolean });
