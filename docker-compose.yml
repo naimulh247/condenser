@@ -1,0 +1,58 @@
+# Steam LAN cache + web-controlled prefill.
+#
+#   cp .env.example .env   # fill in CACHE_IP, SECRET_KEY, …
+#   docker compose up -d --build
+#
+# Then in AdGuard Home add ONE DNS rewrite:
+#   lancache.steamcontent.com  →  ${CACHE_IP}
+name: steam-cache
+
+services:
+  # The cache itself: an nginx caching proxy for Steam's CDN.
+  lancache:
+    image: lancachenet/monolithic:latest
+    restart: unless-stopped
+    ports:
+      # Bind to the LAN IP that AdGuard hands out. Steam downloads over plain HTTP.
+      - "${CACHE_IP:?set CACHE_IP in .env}:80:80"
+    environment:
+      CACHE_DISK_SIZE: ${CACHE_DISK_SIZE:-350g}
+      CACHE_INDEX_SIZE: ${CACHE_INDEX_SIZE:-500m}
+      CACHE_MAX_AGE: ${CACHE_MAX_AGE:-3650d}
+      # Must NOT be AdGuard — it would resolve the Steam host back to this cache and loop.
+      UPSTREAM_DNS: ${UPSTREAM_DNS:-1.1.1.1 1.0.0.1}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${CACHE_ROOT:?set CACHE_ROOT in .env}/cache:/data/cache
+      - ${CACHE_ROOT}/logs:/data/logs
+
+  # Web UI: Steam login, pick games, prefill, auto-update.
+  steam-cacher:
+    build: .
+    image: steam-cacher:local
+    restart: unless-stopped
+    depends_on:
+      - lancache
+    ports:
+      - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-8080}:8080"
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env (openssl rand -hex 32)}
+      WEB_USER: ${WEB_USER:-}
+      WEB_PASSWORD: ${WEB_PASSWORD:-}
+      # Talks to the cache over the compose network; no DNS involved.
+      LANCACHE_URL: http://lancache
+      CACHE_IP: ${CACHE_IP}
+      # Used only for the "is AdGuard pointing at the cache?" indicator.
+      DNS_CHECK_SERVER: ${ADGUARD_IP:-}
+      PICS_POLL_SECONDS: ${PICS_POLL_SECONDS:-60}
+      FULL_CHECK_MINUTES: ${FULL_CHECK_MINUTES:-15}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - steam-cacher-data:/data
+      # Read-only: disk usage + disk I/O graph.
+      - ${CACHE_ROOT}/cache:/cache:ro
+      # Read-only: LANCache access log feeds the network graph (internet vs LAN).
+      - ${CACHE_ROOT}/logs:/lancache-logs:ro
+
+volumes:
+  steam-cacher-data:
