@@ -8,6 +8,7 @@ import { bus, type ServerEvent } from './events.ts';
 import { checkDns, checkLancache, diskUsage } from './health.ts';
 import { metricsHistory, prune, RANGES, startMetrics, topGames, type RangeKey } from './metrics.ts';
 import { netcacheStatus, networkApps, startNetcache, unknownNetworkDepots } from './netcache.ts';
+import { purgeApp, purgeStatus, purgeSupport } from './purge.ts';
 import { queue } from './queue.ts';
 import { cacheStats, ownIps, resetCacheStats, startStats, statsSnapshot } from './stats.ts';
 import { checkUpstream } from './health.ts';
@@ -257,6 +258,7 @@ app.get<{ Querystring: { refresh?: string } }>('/api/library', async (req, reply
     ownedError,
     networkUnknown: unknownNetworkDepots(),
     networkTracker: { phase: netcacheStatus.phase, lastError: netcacheStatus.lastError },
+    purge: { ...purgeSupport(), runningAppId: purgeStatus()?.appId ?? null },
   };
 });
 
@@ -292,6 +294,17 @@ app.post<{ Body: { appIds?: number[] } }>('/api/prefill', async (req) => {
     ? req.body.appIds
     : (db.prepare('SELECT app_id FROM apps WHERE selected = 1').all() as { app_id: number }[]).map((r) => r.app_id);
   return { queued: queue.enqueue(ids, 'manual') };
+});
+
+/** Delete a game's files from LANCache (runs in the background; result goes to the log/Activity). */
+app.post<{ Params: { appId: string } }>('/api/purge/:appId', async (req, reply) => {
+  const id = Number(req.params.appId);
+  if (!Number.isInteger(id) || id <= 0) return reply.code(400).send({ error: 'Bad app id' });
+  const support = purgeSupport();
+  if (!support.ok) return reply.code(409).send({ error: support.reason });
+  if (purgeStatus()) return reply.code(409).send({ error: `Already deleting ${purgeStatus()!.name}` });
+  purgeApp(id).catch((err) => bus.log('error', `Delete from cache failed: ${(err as Error).message}`));
+  return reply.code(202).send({ started: true });
 });
 
 app.post('/api/check-now', async () => {
