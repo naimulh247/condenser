@@ -37,6 +37,35 @@
   }
 
   const cacheIp = $derived(live.status?.cacheIp ?? '<CACHE_IP>');
+
+  // ---- retention (saves on change) ----
+  const RETENTION: { days: Settings['retentionDays']; label: string }[] = [
+    { days: 7, label: '7 days' },
+    { days: 30, label: '30 days' },
+    { days: 90, label: '90 days' },
+    { days: 180, label: '6 months' },
+    { days: 365, label: '1 year' },
+  ];
+  let retentionMsg = $state<string | null>(null);
+
+  async function setRetention(e: Event) {
+    if (!s) return;
+    const select = e.currentTarget as HTMLSelectElement;
+    const days = Number(select.value) as Settings['retentionDays'];
+    const prev = s.retentionDays;
+    if (days < prev && !confirm(`Delete stats and Activity history older than ${days} days? This can't be undone.`)) {
+      select.value = String(prev);
+      return;
+    }
+    try {
+      s = await api.saveSettings({ retentionDays: days });
+      retentionMsg = 'Saved';
+    } catch (err) {
+      select.value = String(prev);
+      retentionMsg = (err as Error).message;
+    }
+    setTimeout(() => (retentionMsg = null), 2000);
+  }
 </script>
 
 <div class="grid gap-5 lg:grid-cols-2">
@@ -85,6 +114,25 @@
     {/if}
   </form>
 
+  <div class="space-y-5">
+  <section class="card space-y-3 p-5 text-sm">
+    <div>
+      <h2 class="font-semibold">Stats &amp; history</h2>
+      <p class="mt-1 text-xs text-zinc-500">
+        How long to keep traffic graphs, per-game cache hits and Activity history. Uses a few MB of storage per month.
+      </p>
+    </div>
+    {#if s}
+      <label class="flex items-center gap-3">
+        <span class="text-zinc-600 dark:text-zinc-400">Keep for</span>
+        <select class="input w-auto" value={String(s.retentionDays)} onchange={setRetention}>
+          {#each RETENTION as r (r.days)}<option value={String(r.days)}>{r.label}</option>{/each}
+        </select>
+        {#if retentionMsg}<span class="text-xs {retentionMsg === 'Saved' ? 'text-emerald-600' : 'text-red-600'}">{retentionMsg}</span>{/if}
+      </label>
+    {/if}
+  </section>
+
   <section class="card space-y-4 p-5 text-sm">
     <h2 class="font-semibold">AdGuard Home setup</h2>
     <p class="text-zinc-600 dark:text-zinc-400">
@@ -103,4 +151,5 @@
       The LANCache container itself must not use AdGuard as its upstream DNS (it would loop back to itself) — the compose file pins it to public resolvers.
     </p>
   </section>
+  </div>
 </div>

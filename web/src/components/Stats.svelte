@@ -1,23 +1,84 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { api, fmtAgo, fmtBytes, hitRate, type CacheStats, type Counters, type NetworkInfo } from '../lib/api';
+  import {
+    api,
+    fmtAgo,
+    fmtBytes,
+    hitRate,
+    type CacheStats,
+    type Counters,
+    type MetricsHistory,
+    type MetricsRange,
+    type NetworkInfo,
+    type TopGames as TopGamesData,
+  } from '../lib/api';
   import Throughput from './Throughput.svelte';
-  import DailyBars from './DailyBars.svelte';
+  import HistoryBars from './HistoryBars.svelte';
+  import TopGames from './TopGames.svelte';
 
   let stats = $state<CacheStats | null>(null);
   let net = $state<NetworkInfo | null>(null);
   let confirmReset = $state(false);
 
+  // ---- history range ----
+  const RANGES: { id: MetricsRange; label: string; long: string; days: number }[] = [
+    { id: '24h', label: '24h', long: 'last 24 hours', days: 1 },
+    { id: '7d', label: '7d', long: 'last 7 days', days: 7 },
+    { id: '30d', label: '30d', long: 'last 30 days', days: 30 },
+    { id: '90d', label: '90d', long: 'last 90 days', days: 90 },
+    { id: '365d', label: '1y', long: 'last year', days: 365 },
+  ];
+  function savedRange(): MetricsRange {
+    try {
+      const v = localStorage.getItem('stats.range');
+      if (RANGES.some((r) => r.id === v)) return v as MetricsRange;
+    } catch {
+      /* storage unavailable */
+    }
+    return '7d';
+  }
+  let range = $state<MetricsRange>(savedRange());
+  let history = $state<MetricsHistory | null>(null);
+  let games = $state<TopGamesData | null>(null);
+  const rangeInfo = $derived(RANGES.find((r) => r.id === range)!);
+  const retention = $derived(history?.retentionDays ?? 365);
+
   async function load() {
     [stats, net] = await Promise.all([api.cacheStats(), api.network()]).catch(() => [stats, net]);
   }
+  async function loadHistory() {
+    const r = range;
+    try {
+      const [h, g] = await Promise.all([api.metrics(r), api.topGames(r)]);
+      if (r !== range) return; // a newer range was picked while this was loading
+      history = h;
+      games = g;
+    } catch {
+      /* keep showing the last data */
+    }
+  }
+  function pick(r: MetricsRange) {
+    range = r;
+    try {
+      localStorage.setItem('stats.range', r);
+    } catch {
+      /* ignore */
+    }
+    void loadHistory();
+  }
 
   let timer: ReturnType<typeof setInterval>;
+  let historyTimer: ReturnType<typeof setInterval>;
   onMount(() => {
     void load();
+    void loadHistory();
     timer = setInterval(load, 10_000);
+    historyTimer = setInterval(loadHistory, 60_000);
   });
-  onDestroy(() => clearInterval(timer));
+  onDestroy(() => {
+    clearInterval(timer);
+    clearInterval(historyTimer);
+  });
 
   async function reset() {
     if (!confirmReset) {
@@ -33,15 +94,23 @@
   const pct = (v: number | null) => (v === null ? '—' : `${v >= 99.95 ? 100 : v.toFixed(1)}%`);
   const total = (c: Counters) => c.hitBytes + c.missBytes;
 
-  const tiles = $derived(
-    stats
-      ? [
-          { label: 'Hit rate today', value: pct(hitRate(stats.today)), sub: `${fmtBytes(total(stats.today))} downloaded by LAN` },
-          { label: 'Hit rate · 7 days', value: pct(hitRate(stats.week)), sub: `${fmtBytes(total(stats.week))} downloaded by LAN` },
-          { label: 'Served from cache', value: fmtBytes(stats.lan.hitBytes), sub: `internet traffic saved since ${new Date(stats.since).toLocaleDateString()}` },
-          { label: 'Pulled from internet', value: fmtBytes(stats.all.missBytes), sub: 'including prefill' },
-        ]
-      : [],
+  // Range tiles. "Internet" includes prefill; the PC split comes from the log.
+  const tiles = $derived.by(() => {
+    if (!history) return [];
+    const t = history.totals;
+    const lan = { hitBytes: t.hitBytes, missBytes: t.missBytes, hitReqs: 0, missReqs: 0 };
+    return [
+      { label: 'Hit rate', value: pct(hitRate(lan)), sub: `of ${fmtBytes(t.hitBytes + t.missBytes)} downloaded by PCs` },
+      { label: 'Served from cache', value: fmtBytes(t.hitBytes), sub: 'internet traffic saved' },
+      { label: 'From internet · PCs', value: fmtBytes(t.missBytes), sub: 'first downloads, now cached' },
+      { label: 'From internet · prefill', value: fmtBytes(t.prefill), sub: `${fmtBytes(t.internet)} internet in total` },
+    ];
+  });
+  // Data doesn't reach back to the start of the range yet.
+  const partial = $derived(
+    history?.oldest && history.points.length && history.oldest > history.points[0].t
+      ? `Collecting since ${new Date(history.oldest).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`
+      : null,
   );
 
   type Check = { label: string; value: string; ok: boolean | null; hint?: string };
@@ -84,6 +153,29 @@
 <div class="space-y-5">
   <Throughput />
 
+  <!-- ───────── History ───────── -->
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h2 class="text-base font-semibold">History</h2>
+      <p class="text-sm text-zinc-500">
+        {rangeInfo.long}{#if partial} · {partial}{/if} · kept {retention} days (change in Settings)
+      </p>
+    </div>
+    <div class="flex gap-1 rounded-lg bg-zinc-100 p-1 text-sm dark:bg-zinc-900" role="group" aria-label="Time range">
+      {#each RANGES as r (r.id)}
+        <button
+          class="rounded-md px-2.5 py-1 font-medium tabular-nums disabled:cursor-not-allowed disabled:opacity-40 {range === r.id
+            ? 'bg-white shadow-sm dark:bg-zinc-800'
+            : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'}"
+          aria-pressed={range === r.id}
+          disabled={r.days > retention}
+          title={r.days > retention ? `History is kept for ${retention} days` : ''}
+          onclick={() => pick(r.id)}>{r.label}</button
+        >
+      {/each}
+    </div>
+  </div>
+
   <section class="grid grid-cols-2 gap-3 lg:grid-cols-4">
     {#each tiles as t (t.label)}
       <div class="card p-4">
@@ -96,11 +188,13 @@
     {/each}
   </section>
 
-  {#if stats}
+  {#if history}
     <section class="card p-5">
-      <DailyBars days={stats.days} />
+      <HistoryBars points={history.points} bucketMs={history.bucketMs} />
     </section>
   {/if}
+
+  <TopGames data={games} rangeLabel={rangeInfo.long} />
 
   <div class="grid gap-5 lg:grid-cols-[1fr_24rem]">
     <section class="card overflow-hidden">

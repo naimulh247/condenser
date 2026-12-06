@@ -105,6 +105,66 @@ export interface Run {
   hits: number;
   misses: number;
   error: string | null;
+  /** Identical consecutive errors are folded into one row. */
+  repeats: number;
+}
+
+export type RunFilter = 'all' | 'downloads' | 'problems';
+
+export interface RunDay {
+  /** YYYY-MM-DD, server local time */
+  day: string;
+  runs: number;
+  bytes: number;
+  downloads: number;
+  problems: number;
+}
+
+export interface RunsPage {
+  runs: Run[];
+  days: RunDay[];
+  hasMore: boolean;
+}
+
+export type MetricsRange = '24h' | '7d' | '30d' | '90d' | '365d';
+
+export interface MetricsBucket {
+  t: number;
+  internet: number;
+  lan: number;
+  prefill: number;
+  /** LAN bytes served from cache / fetched from Steam. */
+  hitBytes: number;
+  missBytes: number;
+  diskRead: number;
+  diskWrite: number;
+}
+
+export interface MetricsHistory {
+  range: MetricsRange;
+  bucketMs: number;
+  points: MetricsBucket[];
+  totals: Omit<MetricsBucket, 't'>;
+  /** Oldest stored minute, or null if none yet. */
+  oldest: number | null;
+  retentionDays: number;
+}
+
+export interface TopGame {
+  appId: number;
+  name: string;
+  hitBytes: number;
+  missBytes: number;
+  lastSeen: number;
+  autoUpdated: boolean;
+  /** Bytes served per bucket, same buckets as MetricsHistory. */
+  series: number[];
+}
+
+export interface TopGames {
+  range: MetricsRange;
+  games: TopGame[];
+  unmatched: { hitBytes: number; missBytes: number };
 }
 
 export interface Settings {
@@ -112,6 +172,7 @@ export interface Settings {
   languages: string[];
   include32bit: boolean;
   concurrency: number;
+  retentionDays: 7 | 30 | 90 | 180 | 365;
 }
 
 export interface LogLine {
@@ -139,6 +200,8 @@ export const api = {
   resetCacheStats: () => call('POST', '/api/cache-stats/reset', {}),
   network: () => call<NetworkInfo>('GET', '/api/network'),
   runs: () => call<Run[]>('GET', '/api/runs'),
+  metrics: (range: MetricsRange) => call<MetricsHistory>('GET', `/api/metrics?range=${range}`),
+  topGames: (range: MetricsRange) => call<TopGames>('GET', `/api/metrics/games?range=${range}`),
   library: (refresh = false) =>
     call<LibraryResponse>('GET', `/api/library${refresh ? '?refresh=1' : ''}`),
   select: (appIds: number[], selected: boolean) => call('POST', '/api/library/select', { appIds, selected }),
