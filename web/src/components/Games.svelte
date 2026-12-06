@@ -2,6 +2,7 @@
   import { api, fmtAgo, fmtBytes, fmtMbps, fmtTime, type LibraryApp, type LibraryResponse } from '../lib/api';
   import { live } from '../lib/live.svelte';
   import StatusBadge from './StatusBadge.svelte';
+  import { fly } from 'svelte/transition';
   import { toasts } from '../lib/toast.svelte';
   import { detail } from '../lib/detail.svelte';
 
@@ -96,7 +97,8 @@
     void setSelected(app, true);
   }
 
-  // ---- bulk add ----
+  // ---- bulk add (select mode) ----
+  let selecting = $state(false);
   let picked = $state(new Set<number>());
   let bulkBusy = $state(false);
   const pickedApps = $derived(apps.filter((a) => picked.has(a.appId) && a.owned && !a.selected && !a.network));
@@ -129,6 +131,20 @@
     sort = 'playtime';
     limit = Math.max(limit, n);
   }
+  function pickShown() {
+    picked = new Set(library.slice(0, limit).map((a) => a.appId));
+  }
+  function startSelecting() {
+    selecting = true;
+    confirmAdd = null;
+  }
+  function stopSelecting() {
+    selecting = false;
+    picked = new Set();
+  }
+  function onKey(e: KeyboardEvent) {
+    if (e.key === 'Escape' && selecting && !detail.appId) stopSelecting();
+  }
   async function cachePicked() {
     const list = pickedApps;
     if (!list.length) return;
@@ -141,7 +157,7 @@
         title: `Added ${list.length} game${list.length === 1 ? '' : 's'}`,
         body: `${pickedSize ? `~${fmtBytes(pickedSize)} to download. ` : ''}They'll download one after another.`,
       });
-      picked = new Set();
+      stopSelecting();
     } catch (e) {
       toasts.push({ kind: 'error', title: "Couldn't add those games", body: (e as Error).message });
     } finally {
@@ -224,6 +240,14 @@
   const waitingFor = (id: number) => !!live.queue.pending.find((q) => q.appId === id)?.waiting;
   const pcs = (n: number) => `${n} PC${n === 1 ? '' : 's'}`;
 </script>
+
+<svelte:window onkeydown={onKey} />
+
+{#snippet meta(app: LibraryApp)}
+  <span class="block truncate text-xs text-zinc-500">
+    {#if sizes[app.appId]}<span class="font-medium text-zinc-700 dark:text-zinc-300">{fmtBytes(sizes[app.appId])}</span>{' · '}{/if}{app.playtimeMinutes ? `${hours(app.playtimeMinutes)} played` : 'Never played'}{app.lastPlayed ? ` · ${fmtAgo(app.lastPlayed)}` : ''}
+  </span>
+{/snippet}
 
 {#snippet capsule(app: LibraryApp, cls: string)}
   {#if !brokenArt.has(app.appId)}
@@ -427,14 +451,21 @@
 {/if}
 
 <!-- ───────── Library ───────── -->
-<section class="mt-8">
+<!-- Extra bottom space while the action pill floats over the list. -->
+<section class="mt-8 {selecting && pickedApps.length ? 'pb-24' : ''}">
   <div class="flex flex-wrap items-end justify-between gap-3">
     <div>
       <h2 class="text-base font-semibold">Add from your library</h2>
-      <p class="text-sm text-zinc-500">
-        {library.length.toLocaleString()} games not cached yet ·
-        <button class="text-sky-700 hover:underline dark:text-sky-400" onclick={() => pickTopPlayed(10)}>Pick my 10 most played</button>
-      </p>
+      {#if selecting}
+        <div class="mt-1 flex flex-wrap items-center gap-1 text-sm" role="toolbar" aria-label="Quick select">
+          <span class="mr-1 text-zinc-500">Select:</span>
+          <button class="rounded-md px-2 py-0.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100" onclick={() => pickTopPlayed(10)}>Top 10 played</button>
+          <button class="rounded-md px-2 py-0.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100" onclick={pickShown}>All shown</button>
+          <button class="rounded-md px-2 py-0.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100" disabled={!picked.size} onclick={() => (picked = new Set())}>None</button>
+        </div>
+      {:else}
+        <p class="text-sm text-zinc-500">{library.length.toLocaleString()} games not cached yet</p>
+      {/if}
     </div>
     <div class="flex w-full items-center gap-2 sm:w-auto">
       <input class="input sm:w-64" placeholder="Search your library…" bind:value={query} />
@@ -446,6 +477,18 @@
       <button class="btn-ghost shrink-0" onclick={() => load(true)} title="Re-fetch owned games from Steam" aria-label="Refresh library">
         <svg viewBox="0 0 20 20" class="size-4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 4v3.5h-3.5" /></svg>
       </button>
+      {#if library.length}
+        <button
+          class="btn shrink-0 {selecting ? 'bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200' : 'btn-ghost'}"
+          aria-pressed={selecting}
+          onclick={() => (selecting ? stopSelecting() : startSelecting())}
+        >
+          {#if selecting}Done{:else}
+            <svg viewBox="0 0 20 20" class="size-4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="m7 10 2 2 4-4.5" /></svg>
+            Select
+          {/if}
+        </button>
+      {/if}
     </div>
   </div>
 
@@ -456,22 +499,39 @@
   <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
     {#each library.slice(0, limit) as app (app.appId)}
       {@const issue = confirmAdd === app.appId ? spaceIssue(app.appId) : null}
-      <div class="card flex items-center gap-3 p-2.5 pr-3 {picked.has(app.appId) ? 'ring-2 ring-sky-500/60' : ''}">
-        <input
-          type="checkbox"
-          class="size-4 shrink-0 accent-sky-600"
-          checked={picked.has(app.appId)}
-          onchange={() => togglePick(app.appId)}
-          aria-label="Select {app.name}"
-        />
+      {#if selecting}
+        {@const on = picked.has(app.appId)}
+        <!-- Select mode: the whole card toggles; a check badge sits on the art. -->
+        <button
+          class="card flex w-full items-center gap-3 p-2.5 pr-3 text-left transition-colors {on
+            ? 'border-sky-500/70 bg-sky-50 dark:border-sky-500/50 dark:bg-sky-950/40'
+            : 'hover:border-zinc-300 dark:hover:border-zinc-700'}"
+          aria-pressed={on}
+          onclick={() => togglePick(app.appId)}
+        >
+          <span class="relative shrink-0">
+            {@render capsule(app, 'h-[38px] w-[100px]')}
+            <span
+              class="absolute top-1 left-1 grid size-5 place-items-center rounded-full border-2 border-white shadow-md shadow-black/30 transition-colors {on
+                ? 'bg-sky-600 text-white'
+                : 'bg-black/20 text-transparent'}"
+              aria-hidden="true"
+            >
+              <svg viewBox="0 0 16 16" class="size-3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7" /></svg>
+            </span>
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="block truncate text-sm font-medium">{app.name}</span>
+            {@render meta(app)}
+          </span>
+        </button>
+      {:else}
+      <div class="card flex items-center gap-3 p-2.5 pr-3">
         {@render capsule(app, 'h-[38px] w-[100px]')}
         <div class="min-w-0 flex-1">
           <button class="block max-w-full truncate text-left text-sm font-medium hover:text-sky-700 hover:underline dark:hover:text-sky-400" title={app.name} onclick={() => detail.open(app.appId)}>{app.name}</button>
-          <p class="truncate text-xs text-zinc-500">
-            {#if sizes[app.appId]}<span class="font-medium text-zinc-700 dark:text-zinc-300">{fmtBytes(sizes[app.appId])}</span>{' · '}{/if}{app.playtimeMinutes ? `${hours(app.playtimeMinutes)} played` : 'Never played'}{app.lastPlayed ? ` · ${fmtAgo(app.lastPlayed)}` : ''}
-          </p>
+          {@render meta(app)}
         </div>
-        {#if !pickedApps.length}
         <button
           class="btn shrink-0 px-2.5 py-1 text-xs {issue
             ? issue.level === 'hard'
@@ -485,8 +545,8 @@
         >
           {pending.has(app.appId) ? 'Adding…' : issue ? 'Add anyway?' : '+ Cache'}
         </button>
-        {/if}
       </div>
+      {/if}
     {/each}
   </div>
 
@@ -496,22 +556,27 @@
     </div>
   {/if}
 
-  {#if pickedApps.length}
-    <!-- Bulk action bar -->
-    <div class="sticky bottom-4 z-30 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur dark:border-zinc-700 dark:bg-zinc-900/95" role="region" aria-label="Selected games">
-      <div class="text-sm">
-        <span class="font-medium">{pickedApps.length} selected</span>
-        {#if pickedSize}<span class="text-zinc-500"> · ~{fmtBytes(pickedSize)}{pickedUnknown ? ` + ${pickedUnknown} unknown` : ''}</span>{/if}
+  {#if selecting && pickedApps.length}
+    <!-- Floating action pill (same family as the toasts) -->
+    <div
+      class="fixed inset-x-4 bottom-4 z-30 mx-auto flex max-w-xl items-center gap-3 rounded-2xl border border-zinc-200 bg-white/95 py-2 pr-2 pl-4 shadow-xl shadow-zinc-900/10 backdrop-blur sm:bottom-6 dark:border-zinc-700 dark:bg-zinc-900/95 dark:shadow-black/40"
+      role="region"
+      aria-label="Selected games"
+      transition:fly={{ y: 16, duration: 180 }}
+    >
+      <div class="min-w-0 flex-1 text-sm">
+        <p class="truncate">
+          <span class="font-medium">{pickedApps.length} game{pickedApps.length === 1 ? '' : 's'}</span>
+          {#if pickedSize}<span class="text-zinc-500"> · ~{fmtBytes(pickedSize)}{pickedUnknown ? ` + ${pickedUnknown} unsized` : ''}</span>{/if}
+        </p>
         {#if bulkIssue}
-          <p class="text-xs {bulkIssue.level === 'hard' ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'}">{bulkIssue.text}</p>
+          <p class="truncate text-xs {bulkIssue.level === 'hard' ? 'text-red-600 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'}">{bulkIssue.text}</p>
         {/if}
       </div>
-      <div class="flex gap-2">
-        <button class="btn-ghost" onclick={() => (picked = new Set())}>Clear</button>
-        <button class="btn-primary" disabled={bulkBusy} onclick={cachePicked}>
-          {bulkBusy ? 'Adding…' : bulkIssue ? 'Cache anyway' : `Cache ${pickedApps.length} game${pickedApps.length === 1 ? '' : 's'}`}
-        </button>
-      </div>
+      <button class="btn-ghost shrink-0" onclick={stopSelecting}>Cancel</button>
+      <button class="btn-primary shrink-0" disabled={bulkBusy} onclick={cachePicked}>
+        {bulkBusy ? 'Adding…' : `Cache ${pickedApps.length}`}
+      </button>
     </div>
   {/if}
 </section>
