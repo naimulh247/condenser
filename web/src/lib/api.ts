@@ -1,0 +1,216 @@
+export type LoginFlow =
+  | { kind: 'idle' }
+  | { kind: 'qr'; qr: string; scanned: boolean; expiresAt: number }
+  | { kind: 'credentials_pending' }
+  | { kind: 'guard'; actions: string[]; detail?: string; codeWrong?: boolean }
+  | { kind: 'error'; message: string };
+
+export interface SteamStatus {
+  state: 'logged_out' | 'connecting' | 'online' | 'error';
+  accountName: string | null;
+  steamId: string | null;
+  lastError: string | null;
+  login: LoginFlow;
+}
+
+export interface Progress {
+  appId: number;
+  name: string;
+  phase: 'planning' | 'manifests' | 'downloading' | 'done';
+  depotsTotal: number;
+  depotsDone: number;
+  chunksTotal: number;
+  chunksDone: number;
+  bytesTotal: number;
+  bytesDone: number;
+  hits: number;
+  misses: number;
+  failed: number;
+  bytesPerSec: number;
+}
+
+export interface QueueSnapshot {
+  current: { appId: number; name: string; reason: string; progress: Progress | null } | null;
+  pending: { appId: number; name: string; reason: string; queuedAt: number }[];
+}
+
+export type AppStatus = 'pending' | 'queued' | 'running' | 'cached' | 'outdated' | 'error' | null;
+
+export interface LibraryApp {
+  appId: number;
+  name: string;
+  icon: string | null;
+  playtimeMinutes: number;
+  lastPlayed: number | null;
+  selected: boolean;
+  status: AppStatus;
+  sizeBytes: number | null;
+  lastError: string | null;
+  checkedAt: number | null;
+  cachedAt: number | null;
+}
+
+export interface Status {
+  steam: SteamStatus;
+  queue: QueueSnapshot;
+  watcher: {
+    picsPollSeconds: number;
+    fullCheckMinutes: number;
+    lastPicsPoll: number | null;
+    lastFullCheck: number | null;
+    changeNumber: number | null;
+  };
+  totals: { selected: number; cached: number | null; cachedBytes: number };
+  dns:
+    | { configured: false }
+    | { configured: true; server: string; host: string; addresses?: string[]; expected?: string | null; ok: boolean | null; error?: string };
+  lancache: { ok: boolean; status?: number; error?: string };
+  disk: { total: number; free: number; used: number } | null;
+  cacheIp: string | null;
+}
+
+export interface Run {
+  id: number;
+  app_id: number;
+  name: string;
+  reason: string;
+  status: 'running' | 'done' | 'up_to_date' | 'error' | 'cancelled';
+  started_at: number;
+  finished_at: number | null;
+  bytes: number;
+  chunks: number;
+  hits: number;
+  misses: number;
+  error: string | null;
+}
+
+export interface Settings {
+  os: ('windows' | 'macos' | 'linux')[];
+  languages: string[];
+  include32bit: boolean;
+  concurrency: number;
+}
+
+export interface LogLine {
+  ts: number;
+  level: 'info' | 'warn' | 'error';
+  msg: string;
+}
+
+async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method,
+    headers: body !== undefined ? { 'content-type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error ?? data.message ?? `HTTP ${res.status}`);
+  return data as T;
+}
+
+export const api = {
+  status: () => call<Status>('GET', '/api/status'),
+  logs: () => call<LogLine[]>('GET', '/api/logs'),
+  stats: () => call<StatsSnapshot>('GET', '/api/stats'),
+  cacheStats: () => call<CacheStats>('GET', '/api/cache-stats'),
+  resetCacheStats: () => call('POST', '/api/cache-stats/reset', {}),
+  network: () => call<NetworkInfo>('GET', '/api/network'),
+  runs: () => call<Run[]>('GET', '/api/runs'),
+  library: (refresh = false) =>
+    call<{ apps: LibraryApp[]; ownedError: string | null }>('GET', `/api/library${refresh ? '?refresh=1' : ''}`),
+  select: (appIds: number[], selected: boolean) => call('POST', '/api/library/select', { appIds, selected }),
+  prefill: (appIds?: number[]) => call<{ queued: number }>('POST', '/api/prefill', { appIds }),
+  checkNow: () => call('POST', '/api/check-now', {}),
+  cancel: (appId: number) => call('POST', `/api/prefill/${appId}/cancel`, {}),
+  reset: (appId: number) => call('POST', `/api/prefill/${appId}/reset`, {}),
+  qr: () => call<LoginFlow>('POST', '/api/auth/qr', {}),
+  credentials: (accountName: string, password: string) =>
+    call<LoginFlow>('POST', '/api/auth/credentials', { accountName, password }),
+  guard: (code: string) => call('POST', '/api/auth/guard', { code }),
+  cancelLogin: () => call('POST', '/api/auth/cancel', {}),
+  logout: () => call('POST', '/api/auth/logout', {}),
+  settings: () => call<Settings>('GET', '/api/settings'),
+  saveSettings: (s: Partial<Settings>) => call<Settings>('PUT', '/api/settings', s),
+};
+
+export function fmtBytes(n: number | null | undefined) {
+  if (n == null) return '—';
+  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  while (n >= 1024 && i < u.length - 1) {
+    n /= 1024;
+    i++;
+  }
+  return `${n.toFixed(i >= 3 ? 1 : 0)} ${u[i]}`;
+}
+
+/** Network speed the way speedtest.net shows it: decimal megabits per second. */
+export function fmtMbps(bytesPerSec: number | null | undefined) {
+  if (bytesPerSec == null) return '—';
+  const mbps = (bytesPerSec * 8) / 1e6;
+  return `${mbps < 10 ? mbps.toFixed(1) : Math.round(mbps).toLocaleString()} Mbps`;
+}
+
+/** Disk speed in decimal MB/s (what disk benchmarks and Steam use). */
+export function fmtMBps(bytesPerSec: number | null | undefined) {
+  if (bytesPerSec == null) return '—';
+  const mb = bytesPerSec / 1e6;
+  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb).toLocaleString()} MB/s`;
+}
+
+export interface StatPoint {
+  t: number;
+  internet: number;
+  lan: number;
+  prefill: number;
+  diskRead: number;
+  diskWrite: number;
+}
+
+export interface StatsSnapshot {
+  points: StatPoint[];
+  disk: { device: string } | null;
+  log: 'ok' | 'missing' | 'unreadable';
+}
+
+export interface Counters {
+  hitBytes: number;
+  missBytes: number;
+  hitReqs: number;
+  missReqs: number;
+}
+
+export interface CacheStats {
+  since: number;
+  today: Counters;
+  week: Counters;
+  lan: Counters;
+  all: Counters;
+  days: (Counters & { date: string })[];
+  clients: (Counters & { ip: string; name: string | null; firstSeen: number; lastSeen: number })[];
+}
+
+export interface NetworkInfo {
+  cacheIp: string | null;
+  steamHost: string;
+  lancacheUrl: string;
+  prefillIps: string[];
+  dns: Status['dns'];
+  upstream: { host: string; addresses: string[]; error?: string };
+  lancache: { ok: boolean; status?: number; error?: string };
+}
+
+/** Byte hit rate as 0–100, or null with no traffic. */
+export function hitRate(c: Counters) {
+  const total = c.hitBytes + c.missBytes;
+  return total ? (c.hitBytes / total) * 100 : null;
+}
+
+export function fmtAgo(ts: number | null | undefined) {
+  if (!ts) return 'never';
+  const s = Math.round((Date.now() - ts) / 1000);
+  if (s < 60) return `${s}s ago`;
+  if (s < 3600) return `${Math.round(s / 60)}m ago`;
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+  return `${Math.round(s / 86400)}d ago`;
+}
