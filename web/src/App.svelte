@@ -3,6 +3,7 @@
   import { api } from './lib/api';
   import { live } from './lib/live.svelte';
   import Login from './components/Login.svelte';
+  import Logo from './components/Logo.svelte';
   import Games from './components/Games.svelte';
   import Stats from './components/Stats.svelte';
   import Activity from './components/Activity.svelte';
@@ -33,14 +34,10 @@
 <div class="mx-auto flex min-h-screen max-w-6xl flex-col px-4 pb-10 sm:px-6">
   <header class="flex items-center justify-between gap-4 py-5">
     <div class="flex items-center gap-2.5">
-      <div class="grid size-8 place-items-center rounded-lg bg-sky-600 text-white">
-        <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 3v12m0 0-4-4m4 4 4-4" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-        </svg>
-      </div>
+      <Logo class="size-9 shrink-0 rounded-[9px] shadow-sm shadow-sky-900/20" />
       <div>
-        <h1 class="text-base font-semibold leading-tight">Steam Cacher</h1>
-        <p class="text-xs text-zinc-500 max-sm:hidden">LANCache prefill &amp; auto-update</p>
+        <h1 class="text-base font-semibold leading-tight">Condenser</h1>
+        <p class="text-xs text-zinc-500 max-sm:hidden">Game cache for your LAN</p>
       </div>
     </div>
 

@@ -23,7 +23,7 @@ if (config.webUser && config.webPassword) {
     if (req.url === '/healthz') return;
     const got = Buffer.from(req.headers.authorization ?? '');
     if (got.length !== expected.length || !crypto.timingSafeEqual(got, expected)) {
-      reply.header('www-authenticate', 'Basic realm="steam-cacher"').code(401).send('Unauthorized');
+      reply.header('www-authenticate', 'Basic realm="Condenser"').code(401).send('Unauthorized');
     }
   });
 }
@@ -359,7 +359,7 @@ startMetrics();
 steam.resume();
 
 await app.listen({ host: '0.0.0.0', port: config.port });
-console.log(`steam-cacher listening on :${config.port}`);
+console.log(`Condenser listening on :${config.port}`);
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   process.on(sig, async () => {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api } from '../lib/api';
+  import Logo from './Logo.svelte';
   import { live } from '../lib/live.svelte';
 
   let mode = $state<'qr' | 'password'>('qr');
@@ -53,6 +54,10 @@
 </script>
 
 <div class="mx-auto mt-8 w-full max-w-md">
+  <div class="mb-6 flex flex-col items-center text-center">
+    <Logo class="size-16 rounded-2xl shadow-lg shadow-sky-900/25" />
+    <p class="mt-3 text-sm text-zinc-500">Download games once, install them at LAN speed on every PC.</p>
+  </div>
   <div class="card p-6">
     <h2 class="text-lg font-semibold">Sign in to Steam</h2>
     <p class="mt-1 text-sm text-zinc-500">

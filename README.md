@@ -1,4 +1,6 @@
-# Steam Cacher
+# Condenser
+
+<img src="web/public/favicon.svg" width="72" alt="Condenser logo: vapor condensing into a droplet over a disk">
 
 A LANCache instance plus a small web app that logs into Steam, lets you pick games
 from your library, **prefills** them into the cache, and keeps them updated
@@ -9,8 +11,11 @@ updates those games at LAN speed, with no per-device setup.
 LAN clients ──DNS──▶ AdGuard ── lancache.steamcontent.com → CACHE_IP
      └──HTTP──▶ lancache (:80) ──miss──▶ Steam CDN
                     ▲
-steam-cacher (:8080) ┘  pulls every chunk through the cache, discards the data
+Condenser (:8080) ───┘  pulls every chunk through the cache, discards the data
 ```
+
+The compose service, Docker volume and database still use the internal name
+`steam-cacher`, so existing installs keep their data and Steam login after the rename.
 
 ## Deploy
 
