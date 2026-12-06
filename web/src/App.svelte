@@ -4,6 +4,7 @@
   import { live } from './lib/live.svelte';
   import Login from './components/Login.svelte';
   import Logo from './components/Logo.svelte';
+  import Toaster from './components/Toaster.svelte';
   import { setFaviconBadge } from './lib/favicon';
   import Games from './components/Games.svelte';
   import Stats from './components/Stats.svelte';
@@ -130,3 +131,5 @@
     </main>
   {/if}
 </div>
+
+<Toaster />

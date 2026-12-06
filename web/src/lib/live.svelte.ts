@@ -12,6 +12,16 @@ import {
   type Status,
   type SteamStatus,
 } from './api';
+import { toasts } from './toast.svelte';
+
+export interface Notice {
+  id: string;
+  ts: number;
+  kind: 'success' | 'info' | 'warn' | 'error';
+  title: string;
+  body?: string;
+  appId?: number;
+}
 
 class Live {
   connected = $state(false);
@@ -26,8 +36,12 @@ class Live {
   /** Bumped whenever app rows change server-side; library/runs refetch on it. */
   appsVersion = $state(0);
 
+  /** Extra listeners for server notices (e.g. browser notifications). */
+  readonly noticeListeners = new Set<(n: Notice) => void>();
+
   private es: EventSource | null = null;
   private statusTimer: ReturnType<typeof setInterval> | null = null;
+  private statusSoon: ReturnType<typeof setTimeout> | undefined;
 
   start() {
     this.connect();
@@ -74,12 +88,22 @@ class Live {
       else if (q.current.progress) this.progress = q.current.progress;
     });
     es.addEventListener('progress', (e) => (this.progress = JSON.parse(e.data)));
-    es.addEventListener('apps', () => this.appsVersion++);
+    es.addEventListener('apps', () => {
+      this.appsVersion++;
+      // Tiles (totals, cache size) depend on app changes too; debounce bursts.
+      clearTimeout(this.statusSoon);
+      this.statusSoon = setTimeout(() => void this.refreshStatus(), 600);
+    });
     es.addEventListener('stats', (e) => {
       const p: StatPoint = JSON.parse(e.data);
       const next = this.stats.length >= 600 ? this.stats.slice(1) : this.stats.slice();
       next.push(p);
       this.stats = next;
+    });
+    es.addEventListener('notify', (e) => {
+      const n: Notice = JSON.parse(e.data);
+      toasts.push({ id: n.id, kind: n.kind, title: n.title, body: n.body });
+      for (const fn of this.noticeListeners) fn(n);
     });
     es.addEventListener('log', (e) => {
       this.logs = [...this.logs.slice(-199), JSON.parse(e.data)];

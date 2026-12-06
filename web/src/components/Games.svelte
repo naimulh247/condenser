@@ -2,6 +2,7 @@
   import { api, fmtAgo, fmtBytes, fmtMbps, type LibraryApp, type LibraryResponse } from '../lib/api';
   import { live } from '../lib/live.svelte';
   import StatusBadge from './StatusBadge.svelte';
+  import { toasts } from '../lib/toast.svelte';
 
   type Sort = 'recent' | 'playtime' | 'name';
 
@@ -75,8 +76,13 @@
       await api.select([app.appId], selected);
       app.selected = selected;
       if (!selected) removing = null;
+      toasts.push(
+        selected
+          ? { kind: 'success', title: `Added ${app.name}`, body: 'Downloading it into the cache now. It will be kept up to date.' }
+          : { kind: 'info', title: `Stopped updating ${app.name}`, body: 'Its files stay in the cache until LANCache needs the space.' },
+      );
     } catch (e) {
-      error = (e as Error).message;
+      toasts.push({ kind: 'error', title: `Couldn't update ${app.name}`, body: (e as Error).message });
     } finally {
       pending.delete(app.appId);
       pending = new Set(pending);
@@ -103,8 +109,9 @@
     try {
       await api.purge(app.appId);
       if (purge) purge.runningAppId = app.appId;
+      toasts.push({ kind: 'info', title: `Deleting ${app.name} from the cache…`, body: "You'll get a notice when it's done." });
     } catch (e) {
-      error = (e as Error).message;
+      toasts.push({ kind: 'error', title: `Couldn't delete ${app.name}`, body: (e as Error).message });
     } finally {
       pending.delete(app.appId);
       pending = new Set(pending);

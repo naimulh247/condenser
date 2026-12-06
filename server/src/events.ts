@@ -16,7 +16,18 @@ export type ServerEvent =
   | { type: 'progress'; data: unknown }
   | { type: 'queue'; data: unknown }
   | { type: 'stats'; data: unknown }
+  | { type: 'notify'; data: Notice }
   | { type: 'log'; data: { ts: number; level: 'info' | 'warn' | 'error'; msg: string } };
+
+/** Something worth telling the user about: shown as a toast, and optionally a browser/Discord notification. */
+export interface Notice {
+  id: string;
+  ts: number;
+  kind: 'success' | 'info' | 'warn' | 'error';
+  title: string;
+  body?: string;
+  appId?: number;
+}
 
 class Bus extends EventEmitter {
   private recentLogs: Extract<ServerEvent, { type: 'log' }>['data'][] = [];
@@ -34,6 +45,12 @@ class Bus extends EventEmitter {
     if (level === 'error') console.error(line);
     else console.log(line);
     this.publish({ type: 'log', data: { ts: Date.now(), level, msg } });
+  }
+
+  notify(kind: Notice['kind'], title: string, body?: string, appId?: number) {
+    const notice: Notice = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, ts: Date.now(), kind, title, body, appId };
+    this.publish({ type: 'notify', data: notice });
+    this.emit('notice', notice);
   }
 
   logs() {
