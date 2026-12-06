@@ -7,6 +7,7 @@ import { db, defaultSettings, getSettings, kv, type AppRow, type Settings } from
 import { bus, type ServerEvent } from './events.ts';
 import { checkDns, checkLancache, diskUsage } from './health.ts';
 import { metricsHistory, prune, RANGES, startMetrics, topGames, type RangeKey } from './metrics.ts';
+import { netcacheStatus, networkApps, startNetcache, unknownNetworkDepots } from './netcache.ts';
 import { queue } from './queue.ts';
 import { cacheStats, ownIps, resetCacheStats, startStats, statsSnapshot } from './stats.ts';
 import { checkUpstream } from './health.ts';
@@ -200,6 +201,14 @@ app.get<{ Querystring: { refresh?: string } }>('/api/library', async (req, reply
     if (!rows.size) return reply.code(503).send({ error: ownedError });
   }
 
+  const network = networkApps();
+  const net = (id: number) => {
+    const n = network.get(id);
+    return n
+      ? { servedBytes: n.servedBytes, storedBytes: n.storedBytes, clients: n.clients, firstSeen: n.firstSeen, lastSeen: n.lastSeen }
+      : null;
+  };
+
   const seen = new Set<number>();
   const apps = owned.map((o) => {
     seen.add(o.appid);
@@ -208,6 +217,7 @@ app.get<{ Querystring: { refresh?: string } }>('/api/library', async (req, reply
       appId: o.appid,
       name: o.name,
       icon: o.img_icon_url ?? null,
+      owned: true,
       playtimeMinutes: o.playtime_forever ?? 0,
       lastPlayed: o.rtime_last_played ? o.rtime_last_played * 1000 : null,
       selected: !!r?.selected,
@@ -216,18 +226,38 @@ app.get<{ Querystring: { refresh?: string } }>('/api/library', async (req, reply
       lastError: r?.last_error ?? null,
       checkedAt: r?.checked_at ?? null,
       cachedAt: r?.cached_at ?? null,
+      network: net(o.appid),
     };
   });
   // Selected apps that aren't in the owned list (e.g. tools/servers added by ID).
   for (const r of rows.values()) {
     if (seen.has(r.app_id) || !r.selected) continue;
+    seen.add(r.app_id);
     apps.push({
-      appId: r.app_id, name: r.name, icon: null, playtimeMinutes: 0, lastPlayed: null,
+      appId: r.app_id, name: r.name, icon: null, owned: true, playtimeMinutes: 0, lastPlayed: null,
       selected: true, status: r.status, sizeBytes: r.size_bytes, lastError: r.last_error,
-      checkedAt: r.checked_at, cachedAt: r.cached_at,
+      checkedAt: r.checked_at, cachedAt: r.cached_at, network: net(r.app_id),
     });
   }
-  return { apps, ownedError };
+  // Games a PC on the network cached that aren't in this account's library
+  // (another account / family member). Shown, but can't be prefilled.
+  // Skipped while the owned list is unavailable, so owned games aren't mislabelled.
+  if (!ownedError) {
+    for (const n of network.values()) {
+      if (seen.has(n.appId)) continue;
+      apps.push({
+        appId: n.appId, name: n.name ?? `App ${n.appId}`, icon: null, owned: false, playtimeMinutes: 0,
+        lastPlayed: null, selected: false, status: null, sizeBytes: null, lastError: null,
+        checkedAt: null, cachedAt: null, network: net(n.appId),
+      });
+    }
+  }
+  return {
+    apps,
+    ownedError,
+    networkUnknown: unknownNetworkDepots(),
+    networkTracker: { phase: netcacheStatus.phase, lastError: netcacheStatus.lastError },
+  };
 });
 
 app.post<{ Body: { appIds: number[]; selected: boolean; names?: Record<string, string> } }>('/api/library/select', {
@@ -324,6 +354,7 @@ db.exec("DELETE FROM runs WHERE status = 'up_to_date' AND reason IN ('scheduled'
 
 startWatcher();
 startStats();
+startNetcache();
 startMetrics();
 steam.resume();
 
