@@ -100,6 +100,8 @@ export interface Status {
     measuring: boolean;
   } | null;
   cacheIp: string | null;
+  /** First-run checklist; dns is null when it can't be checked (no ADGUARD_IP). */
+  setup: { lancache: boolean; dns: boolean | null; firstGame: boolean; clientSeen: boolean; clientServed: boolean };
 }
 
 export interface Run {

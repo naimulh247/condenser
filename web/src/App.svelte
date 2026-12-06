@@ -11,6 +11,7 @@
   import Activity from './components/Activity.svelte';
   import Settings from './components/Settings.svelte';
   import StatusStrip from './components/StatusStrip.svelte';
+  import SetupChecklist from './components/SetupChecklist.svelte';
 
   type Tab = 'games' | 'activity' | 'stats' | 'settings';
   const tabs: { id: Tab; label: string }[] = [
@@ -101,6 +102,7 @@
     <Login />
   {:else}
     <StatusStrip />
+    <SetupChecklist />
 
     <nav class="mt-5 flex gap-1 border-b border-zinc-200 dark:border-zinc-800">
       {#each tabs as t (t.id)}

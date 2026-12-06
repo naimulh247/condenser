@@ -41,9 +41,22 @@ app.get('/api/status', async () => {
             COALESCE(SUM(size_bytes), 0) AS selectedBytes
      FROM apps WHERE selected = 1`,
   ).get();
+  const traffic = db.prepare(
+    `SELECT EXISTS(SELECT 1 FROM depot_traffic WHERE hit_bytes > 0) AS served,
+            EXISTS(SELECT 1 FROM depot_traffic) AS seen`,
+  ).get() as { served: number; seen: number };
+  const t = totals as { cached: number };
   return {
     steam: steam.status(),
     queue: queue.snapshot(),
+    /** First-run checklist. dns is null when it can't be checked (no ADGUARD_IP). */
+    setup: {
+      lancache: lancache.ok,
+      dns: dns.configured ? dns.ok === true : null,
+      firstGame: t.cached > 0,
+      clientSeen: traffic.seen === 1,
+      clientServed: traffic.served === 1,
+    },
     watcher: watcherStatus(),
     totals,
     dns,
