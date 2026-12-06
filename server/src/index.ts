@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import crypto from 'node:crypto';
 import Fastify from 'fastify';
 import fastifyStatic from '@fastify/static';
@@ -366,9 +367,13 @@ app.put<{ Body: Partial<Settings> }>('/api/settings', {
 
 // ---------- static web app ----------
 if (fs.existsSync(config.webDir)) {
-  await app.register(fastifyStatic, { root: config.webDir, wildcard: false });
+  // index.html must always be revalidated (it names the current hashed bundle); hashed assets never change.
+  const cacheHeaders = (reply: { header(k: string, v: string): unknown }, file: string) =>
+    reply.header('cache-control', file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache');
+  await app.register(fastifyStatic, { root: config.webDir, wildcard: false, cacheControl: false, setHeaders: cacheHeaders });
   app.setNotFoundHandler((req, reply) => {
     if (req.url.startsWith('/api/') || req.url.startsWith('/assets/')) return reply.code(404).send({ error: 'Not found' });
+    reply.header('cache-control', 'no-cache');
     return reply.sendFile('index.html');
   });
 }
