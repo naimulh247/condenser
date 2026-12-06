@@ -47,10 +47,13 @@ services:
       PICS_POLL_SECONDS: ${PICS_POLL_SECONDS:-60}
       FULL_CHECK_MINUTES: ${FULL_CHECK_MINUTES:-15}
       TZ: ${TZ:-UTC}
+      APP_UID: ${APP_UID:-33}
+      APP_GID: ${APP_GID:-33}
     volumes:
       - steam-cacher-data:/data
-      # Read-only: disk usage + disk I/O graph.
-      - ${CACHE_ROOT}/cache:/cache:ro
+      # Disk usage + disk I/O graph, and deleting a game's files when you purge it.
+      # Condenser runs as APP_UID (default 33 = www-data, LANCache's file owner).
+      - ${CACHE_ROOT}/cache:/cache
       # Read-only: LANCache access log feeds the network graph (internet vs LAN).
       - ${CACHE_ROOT}/logs:/lancache-logs:ro
 

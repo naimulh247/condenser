@@ -23,10 +23,12 @@ ENV NODE_ENV=production \
 WORKDIR /app/server
 COPY --from=build /out ./
 COPY --from=build /app/web/dist /app/web
-RUN mkdir -p /data && chown node:node /data
-USER node
+COPY server/docker-entrypoint.sh /usr/local/bin/condenser-entrypoint
+RUN mkdir -p /data && chmod 755 /usr/local/bin/condenser-entrypoint
+# No USER: the entrypoint fixes /data ownership as root, then drops to APP_UID (default 33).
 VOLUME /data
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s \
   CMD node -e "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+ENTRYPOINT ["condenser-entrypoint"]
 CMD ["node", "dist/index.js"]
