@@ -57,6 +57,20 @@ downloads to the cache. Restart Steam on clients after adding the rewrite.
   into internet downloads (cache misses) and LAN clients, and reads `/proc/diskstats` for the
   cache disk. It also keeps hit-rate totals per day and per client IP, with names from AdGuard
   reverse DNS. All of this is on the Stats tab. Network speeds are shown in Mbps, like speedtest.net.
+- **History.** Per-minute network/disk totals and per-game cache hits per hour are stored in
+  SQLite for a configurable period (Settings → Stats & history, 7 days to 1 year; a few MB
+  a month). The Stats tab shows them for 24h / 7d / 30d / 90d / 1y with a Top games list.
+  Activity only lists downloads, errors and manual checks. Background checks that find nothing
+  are left out, and repeats of the same error are merged into one row with a count.
+- **Games cached by your network.** Games a PC downloaded through the cache, without
+  being added in the UI, show up under "Cached by your network" on the Games tab. On
+  first start the app reads LANCache's whole log history (including rotated files),
+  then follows new lines. Each chunk request names its depot. Depots are matched to
+  games using your library's depot lists, then by checking nearby app IDs; anything
+  left over shows as unmatched. **Keep updated** adds a game to auto-update, and its
+  first run is mostly cache hits. Prefill requests send
+  `Referer: steam-cacher-prefill`, which LANCache logs, so they aren't counted as PC
+  downloads.
 - **State.** SQLite in the `steam-cacher-data` volume holds selections, which
   manifest is cached for each depot, run history, and the Steam refresh token
   (AES-256-GCM, keyed by `SECRET_KEY`).
@@ -78,3 +92,7 @@ pnpm check
 - The cache evicts the least-recently-used content once it reaches `CACHE_DISK_SIZE`.
   The app doesn't notice evictions; call
   `POST /api/prefill/:id/reset` to make an app re-pull everything on its next run.
+  The same applies to "Cached by your network": a game stays listed after eviction.
+- Network-cached sizes count what PCs pulled from Steam, so a partial install (only some
+  depots or languages) shows as partly cached. The log doesn't record which game
+  version a chunk belongs to.
