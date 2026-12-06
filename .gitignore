@@ -1,0 +1,6 @@
+node_modules
+dist
+.devdata*
+.env
+lancache-dns/
+.deploy-test/
