@@ -243,6 +243,13 @@
         </span>
         <span class="mt-1 block text-xs text-zinc-500">In Discord: channel settings → Integrations → Webhooks → New webhook → Copy URL.</span>
       </label>
+      <div class="flex items-center gap-3 rounded-lg bg-zinc-50 p-2.5 dark:bg-zinc-950/60">
+        <img src="/discord-avatar.png" alt="Condenser's bot avatar: a goofy water droplet holding a floppy disk" class="size-10 shrink-0 rounded-full" />
+        <p class="text-xs text-zinc-600 dark:text-zinc-400">
+          Give the bot a face: <a class="font-medium text-sky-700 hover:underline dark:text-sky-400" href="/discord-avatar.png" download="condenser-bot.png">download this avatar</a>,
+          then in the webhook's settings in Discord click the picture and upload it.
+        </p>
+      </div>
       <fieldset class="space-y-1.5">
         <legend class="mb-1 text-zinc-600 dark:text-zinc-400">Send a message when</legend>
         {#each CATEGORIES as c (c.id)}

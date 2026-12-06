@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Condenser bot: a goofy water droplet</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#0369a1"/>
+    </linearGradient>
+    <radialGradient id="body" cx="0.38" cy="0.38" r="0.75">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.7" stop-color="#e0f2fe"/>
+      <stop offset="1" stop-color="#bae6fd"/>
+    </radialGradient>
+  </defs>
+
+  <!-- background (Discord crops to a circle) -->
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- steam swirls coming off its head -->
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-width="14" opacity=".55">
+    <path d="M190 92q16-22 32 0t32 0 32 0 32 0"/>
+  </g>
+
+  <!-- the droplet buddy -->
+  <path d="M256 120c-62 78-112 140-112 200a112 112 0 0 0 224 0c0-60-50-122-112-200z" fill="url(#body)" stroke="#075985" stroke-width="10" stroke-linejoin="round"/>
+  <!-- shine -->
+  <path d="M200 262c-6-24 4-52 24-76" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" opacity=".9"/>
+
+  <!-- googly eyes, looking in two different directions -->
+  <circle cx="214" cy="290" r="38" fill="#fff" stroke="#075985" stroke-width="8"/>
+  <circle cx="300" cy="282" r="46" fill="#fff" stroke="#075985" stroke-width="8"/>
+  <circle cx="200" cy="302" r="17" fill="#0c1a2b"/>
+  <circle cx="318" cy="270" r="20" fill="#0c1a2b"/>
+  <circle cx="194" cy="296" r="5" fill="#fff"/>
+  <circle cx="312" cy="263" r="6" fill="#fff"/>
+
+  <!-- blushing cheeks -->
+  <ellipse cx="180" cy="352" rx="20" ry="11" fill="#fb7185" opacity=".55"/>
+  <ellipse cx="336" cy="346" rx="20" ry="11" fill="#fb7185" opacity=".55"/>
+
+  <!-- big derpy grin with a tongue -->
+  <path d="M212 358q46 52 96 -6" fill="#0c1a2b" stroke="#0c1a2b" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M262 380q22 4 30 -14q-4 26 -18 30q-14 2 -12 -16z" fill="#fb7185"/>
+  <rect x="236" y="360" width="16" height="14" rx="3" fill="#fff"/>
+
+  <!-- little arm (behind the disk) -->
+  <path d="M342 360q12 2 18 12" fill="none" stroke="#075985" stroke-width="10" stroke-linecap="round"/>
+  <!-- tiny floppy disk it's proudly holding -->
+  <g transform="translate(-26 -22) rotate(-14 384 404)">
+    <rect x="352" y="372" width="66" height="66" rx="8" fill="#1e293b" stroke="#0c1a2b" stroke-width="5"/>
+    <rect x="366" y="378" width="38" height="20" rx="2" fill="#cbd5e1"/>
+    <rect x="390" y="381" width="9" height="14" fill="#1e293b"/>
+    <rect x="364" y="408" width="42" height="24" rx="3" fill="#f8fafc"/>
+  </g>
+</svg>
