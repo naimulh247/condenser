@@ -185,7 +185,7 @@
         <button
           class="rounded-md px-2.5 py-1 font-medium tabular-nums disabled:cursor-not-allowed disabled:opacity-40 {range === r.id
             ? 'bg-white shadow-sm dark:bg-zinc-800'
-            : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'}"
+            : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'}"
           aria-pressed={range === r.id}
           disabled={r.days > retention}
           title={r.days > retention ? `History is kept for ${retention} days` : ''}
@@ -260,7 +260,7 @@
                       <div class="group flex items-center gap-1.5">
                         <p class="font-medium">{c.name ?? c.ip}</p>
                         <button
-                          class="rounded p-0.5 text-zinc-400 opacity-60 hover:bg-zinc-100 hover:text-zinc-700 group-hover:opacity-100 focus-visible:opacity-100 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                          class="rounded p-0.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                           aria-label="Rename {c.name ?? c.ip}"
                           title="Rename"
                           onclick={() => { editing = c.ip; draft = c.customName ?? c.name ?? ''; }}

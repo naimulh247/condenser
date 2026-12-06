@@ -32,7 +32,7 @@
         {#if t.body}<p class="mt-0.5 break-words text-xs text-zinc-500">{t.body}</p>{/if}
       </div>
       <button
-        class="grid size-6 shrink-0 place-items-center rounded-md text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+        class="grid size-6 shrink-0 place-items-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
         aria-label="Dismiss"
         onclick={() => toasts.dismiss(t.id)}
       >

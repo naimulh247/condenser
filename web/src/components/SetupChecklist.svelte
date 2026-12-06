@@ -96,7 +96,7 @@
             class="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold {step.done
               ? 'bg-emerald-500 text-white'
               : step.id === next
-                ? 'bg-sky-600 text-white'
+                ? 'bg-sky-700 text-white'
                 : 'bg-zinc-200 text-zinc-500 dark:bg-zinc-800'}"
             aria-hidden="true"
           >

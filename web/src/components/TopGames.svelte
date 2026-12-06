@@ -43,7 +43,7 @@
         {@const total = g.hitBytes + g.missBytes}
         {@const s = spark(g.series)}
         <li class="flex items-center gap-3 px-5 py-2.5">
-          <span class="w-4 shrink-0 text-right text-xs tabular-nums text-zinc-400">{i + 1}</span>
+          <span class="w-4 shrink-0 text-right text-xs tabular-nums text-zinc-500 dark:text-zinc-400">{i + 1}</span>
           {#if !brokenArt.has(g.appId)}
             <img
               src={art(g.appId)}
@@ -58,7 +58,7 @@
 
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
-              <button class="truncate text-left text-sm font-medium hover:text-sky-600 hover:underline" title={g.name} onclick={() => detail.open(g.appId)}>{g.name}</button>
+              <button class="truncate text-left text-sm font-medium hover:text-sky-700 hover:underline dark:hover:text-sky-400" title={g.name} onclick={() => detail.open(g.appId)}>{g.name}</button>
               {#if g.autoUpdated}
                 <span class="shrink-0 rounded-full bg-sky-50 px-1.5 text-[10px] font-medium text-sky-700 dark:bg-sky-950 dark:text-sky-300" title="On the auto-update list">auto</span>
               {/if}

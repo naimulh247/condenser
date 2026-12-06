@@ -93,7 +93,7 @@
     <div bind:this={logEl} class="mt-3 flex-1 overflow-y-auto px-5 pb-5 font-mono text-xs leading-relaxed break-words">
       {#each live.logs as l, i (i)}
         <p class={l.level === 'error' ? 'text-red-600 dark:text-red-400' : l.level === 'warn' ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-600 dark:text-zinc-400'}>
-          <span class="text-zinc-400">{new Date(l.ts).toLocaleTimeString()}</span>
+          <span class="text-zinc-500 dark:text-zinc-400">{new Date(l.ts).toLocaleTimeString()}</span>
           {l.msg}
         </p>
       {:else}

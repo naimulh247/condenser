@@ -121,7 +121,7 @@
             </button>
             <button class="btn-ghost" onclick={() => (confirmDelete = false)}>Keep</button>
           {:else}
-            <button class="btn text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40" disabled={busy} onclick={() => (confirmDelete = true)}>Delete from cache</button>
+            <button class="btn text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40" disabled={busy} onclick={() => (confirmDelete = true)}>Delete from cache</button>
           {/if}
         </div>
 

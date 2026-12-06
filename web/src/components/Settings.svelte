@@ -299,12 +299,12 @@
       In AdGuard: <span class="font-medium">Filters → DNS rewrites → Add DNS rewrite</span>
     </p>
     <dl class="grid grid-cols-[6rem_1fr] gap-y-1.5 rounded-lg bg-zinc-100 p-3 font-mono text-xs dark:bg-zinc-950">
-      <dt class="text-zinc-500">Domain</dt><dd>lancache.steamcontent.com</dd>
-      <dt class="text-zinc-500">Answer</dt><dd>{cacheIp}</dd>
+      <dt class="text-zinc-600 dark:text-zinc-400">Domain</dt><dd>lancache.steamcontent.com</dd>
+      <dt class="text-zinc-600 dark:text-zinc-400">Answer</dt><dd>{cacheIp}</dd>
     </dl>
     <p class="text-zinc-600 dark:text-zinc-400">
       Steam clients look up that name; when it points to a LAN IP they send all downloads to the cache. Restart Steam on clients after
-      adding it. Source: <a class="text-sky-600 hover:underline" href="https://github.com/uklans/cache-domains/blob/master/steam.txt" target="_blank" rel="noreferrer">uklans/cache-domains</a>.
+      adding it. Source: <a class="text-sky-700 hover:underline dark:text-sky-400" href="https://github.com/uklans/cache-domains/blob/master/steam.txt" target="_blank" rel="noreferrer">uklans/cache-domains</a>.
     </p>
     <p class="text-xs text-zinc-500">
       The LANCache container itself must not use AdGuard as its upstream DNS (it would loop back to itself) — the compose file pins it to public resolvers.

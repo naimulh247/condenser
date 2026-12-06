@@ -90,7 +90,7 @@
     purge: 'removed',
   };
   const result: Record<Run['status'], { label: string; cls: string }> = {
-    running: { label: 'Running', cls: 'bg-sky-600 text-white' },
+    running: { label: 'Running', cls: 'bg-sky-700 text-white' },
     done: { label: 'Downloaded', cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' },
     up_to_date: { label: 'Up to date', cls: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300' },
     error: { label: 'Failed', cls: 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300' },
@@ -125,7 +125,7 @@
         <button
           class="rounded-md px-2 py-0.5 font-medium {filter === f.id
             ? 'bg-white shadow-sm dark:bg-zinc-950'
-            : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'}"
+            : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'}"
           aria-pressed={filter === f.id}
           onclick={() => (filter = f.id)}>{f.label}</button
         >

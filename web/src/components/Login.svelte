@@ -69,7 +69,7 @@
         <button
           class="rounded-md py-1.5 font-medium transition-colors {mode === id
             ? 'bg-white shadow-sm dark:bg-zinc-950'
-            : 'text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200'}"
+            : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-200'}"
           onclick={() => switchMode(id as 'qr' | 'password')}>{label}</button
         >
       {/each}
