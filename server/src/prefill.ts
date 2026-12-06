@@ -168,7 +168,6 @@ export async function prefillApp(
   signal: AbortSignal,
   onProgress: (p: Progress) => void,
 ): Promise<Progress> {
-  const client = steam.client as unknown as RawClient;
   const settings = getSettings();
   const todo = plan.depots.filter((d) => !d.upToDate);
 
@@ -206,15 +205,7 @@ export async function prefillApp(
   const work: { depot: DepotPlan; chunks: { sha: string; size: number }[] }[] = [];
   for (const depot of todo) {
     signal.throwIfAborted();
-    const { manifest } = await withTimeout(
-      client.getRawManifest(plan.appId, depot.depotId, depot.manifestId, 'public'),
-      180_000,
-      `Manifest ${depot.depotId}`,
-    );
-    const parsed = ContentManifest.parse(manifest);
-    const unique = new Map<string, number>();
-    for (const file of parsed.files ?? []) for (const c of file.chunks ?? []) unique.set(c.sha, c.cb_compressed);
-    const chunks = [...unique].map(([sha, size]) => ({ sha, size }));
+    const chunks = await manifestChunks(plan.appId, depot.depotId, depot.manifestId);
     work.push({ depot, chunks });
     p.chunksTotal += chunks.length;
     p.bytesTotal += chunks.reduce((s, c) => s + c.size, 0);
@@ -261,6 +252,16 @@ export async function prefillApp(
   p.phase = 'done';
   emit(true);
   return p;
+}
+
+/** Unique chunks (SHA + compressed size) of one depot manifest. Manifests come straight from Steam. */
+export async function manifestChunks(appId: number, depotId: number, manifestId: string) {
+  const client = steam.client as unknown as RawClient;
+  const { manifest } = await withTimeout(client.getRawManifest(appId, depotId, manifestId, 'public'), 180_000, `Manifest ${depotId}`);
+  const parsed = ContentManifest.parse(manifest);
+  const unique = new Map<string, number>();
+  for (const file of parsed.files ?? []) for (const c of file.chunks ?? []) unique.set(c.sha, c.cb_compressed);
+  return [...unique].map(([sha, size]) => ({ sha, size }));
 }
 
 async function fetchChunk(
