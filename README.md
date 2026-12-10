@@ -145,4 +145,8 @@ The server is Node 24 + Fastify + [`steam-user`](https://github.com/DoctorMcKay/
 - [DoctorMcKay](https://github.com/DoctorMcKay)'s `steam-user` and `steam-session` handle Steam login and manifests.
 - The prefill approach is inspired by [SteamPrefill](https://github.com/tpill90/steam-lancache-prefill).
 
+## License
+
+Condenser is free software under the [GNU General Public License v3.0 or later](LICENSE). You can use, modify and share it; if you distribute a modified version, you must share its source under the same license.
+
 Condenser is not affiliated with or endorsed by Valve. Steam is a trademark of Valve Corporation. Game artwork shown in the UI and screenshots belongs to its respective owners.
