@@ -1,112 +1,148 @@
-# Condenser
+<h1>
+  <img src="web/public/favicon.svg" width="40" alt="" align="top">
+  Condenser
+</h1>
 
-<img src="web/public/favicon.svg" width="72" alt="Condenser logo: vapor condensing into a droplet over a disk">
+**A Steam game cache for your home network.** Download a game once; every PC on your LAN installs and updates it at LAN speed.
 
-A LANCache instance plus a small web app that logs into Steam, lets you pick games
-from your library, **prefills** them into the cache, and keeps them updated
-automatically. Any PC on the network that uses your AdGuard DNS then installs and
-updates those games at LAN speed, with no per-device setup.
+Condenser pairs [LANCache](https://lancache.net) (the nginx cache that does the actual caching) with a web app that logs into your Steam account, lets you pick games, **prefills** them into the cache before anyone asks, and keeps them updated as new builds ship. Clients need no setup beyond using your DNS server.
 
-```
-LAN clients ──DNS──▶ AdGuard ── lancache.steamcontent.com → CACHE_IP
-     └──HTTP──▶ lancache (:80) ──miss──▶ Steam CDN
-                    ▲
-Condenser (:8080) ───┘  pulls every chunk through the cache, discards the data
-```
+![Games tab: cached games with live progress, games PCs cached on their own, and your library](docs/screenshots/games.png)
 
-The compose service, Docker volume and database still use the internal name
-`steam-cacher`, so existing installs keep their data and Steam login after the rename.
+## Features
 
-## Deploy
+- **Prefill from your library.** Sign in with a Steam Mobile QR code (or password + Steam Guard), pick games, and Condenser pulls them into the cache. Sizes are shown before you add anything, with a warning if a game won't fit.
+- **Auto-updates.** New builds are detected within about a minute (Steam's PICS change feed) and downloaded in the background, optionally only inside a nightly window and under a speed limit.
+- **See what your network cached.** Games PCs downloaded through the cache on their own show up too, with one click to keep them updated.
+- **Delete games from the cache.** LANCache has no purge feature; Condenser finds a game's files and removes them, checking each file's cache key first.
+- **Stats.** Live throughput, hit rate, data saved, top games and per-PC usage, kept for 7 days to a year.
+- **Notifications.** Toasts in the UI, Discord webhook messages (with a goofy bot avatar), and desktop notifications over HTTPS.
+- **A setup checklist** that tells you exactly what's missing until everything works.
 
-```sh
-cp .env.example .env          # set CACHE_IP, CACHE_ROOT, SECRET_KEY, WEB_PASSWORD
-mkdir -p /srv/lancache/{cache,logs}
-docker compose up -d --build
-```
-
-Open `http://<host>:8080` and sign in with the Steam Mobile app QR code (or
-password + Steam Guard). Tick the games you want cached.
-
-### AdGuard Home
-
-**Filters → DNS rewrites → Add DNS rewrite**
-
-| Domain | Answer |
-|---|---|
-| `lancache.steamcontent.com` | your `CACHE_IP` |
-
-That's the whole upstream list for Steam ([uklans/cache-domains `steam.txt`](https://github.com/uklans/cache-domains/blob/master/steam.txt)).
-When a Steam client sees that name resolve to a LAN address, it sends its content
-downloads to the cache. Restart Steam on clients after adding the rewrite.
+<table>
+  <tr>
+    <td><img src="docs/screenshots/stats.png" alt="Stats tab: live network and disk charts, hit rate, downloads by day, top games and clients"></td>
+    <td><img src="docs/screenshots/game-detail.png" alt="Game detail panel: build status, 30-day trend, parts and which PCs downloaded it"></td>
+  </tr>
+</table>
 
 ## How it works
 
-- **Prefill.** For each selected game: read the depots and current manifest IDs via
-  PICS, then filter by OS, language and 32/64-bit (Settings tab). Depots you don't own
-  are skipped (a depot key request is the ownership check). The app downloads each
-  manifest and requests every chunk from `http://lancache/depot/<id>/chunk/<sha>`
-  with `Host: lancache.steamcontent.com` and `User-Agent: Valve/Steam HTTP Client 1.0`.
-  LANCache stores Steam content under a key built from that user-agent plus the URL
-  path, so prefilled chunks are the same cache entries real clients ask for.
-- **Updates.** Every 60s the app asks Steam for its PICS change list and re-queues any
-  selected game that changed. Every 15 min it re-checks all selected games as a safety
-  net. It only downloads depots whose manifest ID changed, and chunks that are already
-  cached come back as fast HITs.
-- **Stats.** Once a second the app reads LANCache's access log (mounted read-only) to split traffic
-  into internet downloads (cache misses) and LAN clients, and reads `/proc/diskstats` for the
-  cache disk. It also keeps hit-rate totals per day and per client IP, with names from AdGuard
-  reverse DNS. All of this is on the Stats tab. Network speeds are shown in Mbps, like speedtest.net.
-- **History.** Per-minute network/disk totals and per-game cache hits per hour are stored in
-  SQLite for a configurable period (Settings → Stats & history, 7 days to 1 year; a few MB
-  a month). The Stats tab shows them for 24h / 7d / 30d / 90d / 1y with a Top games list.
-  Activity only lists downloads, errors and manual checks. Background checks that find nothing
-  are left out, and repeats of the same error are merged into one row with a count.
-- **Games cached by your network.** Games a PC downloaded through the cache, without
-  being added in the UI, show up under "Cached by your network" on the Games tab. On
-  first start the app reads LANCache's whole log history (including rotated files),
-  then follows new lines. Each chunk request names its depot. Depots are matched to
-  games using your library's depot lists, then by checking nearby app IDs; anything
-  left over shows as unmatched. **Keep updated** adds a game to auto-update, and its
-  first run is mostly cache hits. Prefill requests send
-  `Referer: steam-cacher-prefill`, which LANCache logs, so they aren't counted as PC
-  downloads.
-- **Deleting a game from the cache.** On the Games tab, **Remove → Delete from cache**
-  (or **Delete** on a network-cached game) removes the game's files from LANCache.
-  LANCache has no purge API, so Condenser computes each chunk's nginx cache file path
-  (MD5 of `steam` + `/depot/<id>/chunk/<sha>` + the 1 MiB slice range). It only deletes
-  a file after checking that the file's stored `KEY:` header matches. Chunks come from
-  the LANCache log history, which includes older builds, plus the current build's
-  manifests from Steam. The container runs as uid 33 (LANCache's `www-data`) with the
-  cache mounted writable so it can delete these files. Set `APP_UID`/`APP_GID` if your
-  LANCache uses a different owner. Disk space is freed immediately. LANCache's own size
-  accounting catches up as old entries age out, or straight away if you restart the
-  `lancache` container.
-- **State.** SQLite in the `steam-cacher-data` volume holds selections, which
-  manifest is cached for each depot, run history, and the Steam refresh token
-  (AES-256-GCM, keyed by `SECRET_KEY`).
+```
+ PCs on your LAN ──DNS──▶ your DNS server ── lancache.steamcontent.com → CACHE_IP
+        │
+        └──HTTP (game chunks)──▶ lancache :80 ──miss──▶ Steam CDN
+                                     ▲
+ Condenser :8080 ────────────────────┘  prefill: requests every chunk through the cache, discards it
+```
+
+Steam clients look up `lancache.steamcontent.com`. When it resolves to a LAN address, they send their downloads there. The first request for each chunk goes to Steam and is stored; every later request is served from disk.
+
+## Requirements
+
+- A **Linux host** with Docker and Docker Compose v2, and a **static LAN IP** for the cache. Port 80 on that IP must be free.
+- **Disk space** for the cache. Bigger is better; LANCache evicts the least recently used games when it's full.
+- A **DNS server your PCs use** that can add a custom record: AdGuard Home, Pi-hole, or most routers.
+
+## Quick start
+
+```sh
+git clone <this repo> condenser && cd condenser
+cp .env.example .env
+openssl rand -hex 32          # paste into SECRET_KEY in .env
+nano .env                     # set CACHE_IP, CACHE_ROOT, CACHE_DISK_SIZE, WEB_PASSWORD
+sudo mkdir -p /srv/lancache/{cache,logs}   # your CACHE_ROOT
+docker compose up -d --build
+```
+
+Open `http://<server>:8080`, sign in to Steam and follow the setup checklist.
+
+### Point Steam at the cache (DNS)
+
+Add **one** DNS record: `lancache.steamcontent.com` → your `CACHE_IP`. That's the complete list for Steam ([uklans/cache-domains](https://github.com/uklans/cache-domains/blob/master/steam.txt)).
+
+- **AdGuard Home:** Filters → DNS rewrites → Add DNS rewrite.
+- **Pi-hole:** Local DNS Records (Settings → Local DNS Records on v6).
+- **Others:** any "local DNS record" or "host override" feature works.
+
+Restart Steam on each PC afterwards. Set `ADGUARD_IP` (any DNS server works) so Condenser can confirm the record is in place.
+
+## Configuration
+
+Everything is set in `.env`:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `CACHE_IP` | *required* | LAN IP of the host. LANCache listens on port 80 here. |
+| `CACHE_ROOT` | *required* | Host folder for the cache (`cache/`) and LANCache's logs (`logs/`). |
+| `CACHE_DISK_SIZE` | `350g` | Cache size limit. Leave 10–15% of the disk free for overhead. |
+| `SECRET_KEY` | *required* | Encrypts the stored Steam session. Changing it means signing in again. |
+| `WEB_USER` / `WEB_PASSWORD` | off | Basic auth for the web UI. **Set these.** The UI holds a Steam session. |
+| `WEB_PORT` / `WEB_BIND` | `8080` / `0.0.0.0` | Where the web UI listens. |
+| `ADGUARD_IP` | off | DNS server to query for the setup check. |
+| `TZ` | `UTC` | Time zone for the download window, charts and day grouping. |
+| `UPSTREAM_DNS` | `1.1.1.1 1.0.0.1` | Resolver LANCache uses for cache misses. Must **not** be your own DNS server (it would loop). |
+| `PICS_POLL_SECONDS` / `FULL_CHECK_MINUTES` | `60` / `15` | How often to check Steam for new builds. |
+| `APP_UID` / `APP_GID` | `33` | User Condenser runs as. Must own LANCache's files (www-data = 33) so it can delete them. |
+| `CONDENSER_DATA_VOLUME` | `condenser_data` | Docker volume for Condenser's database. |
+
+Download window, speed limit, OS/language filters, history retention and notifications are set in the web UI under **Settings**.
+
+## Upgrading from the old `steam-cache` name
+
+Earlier versions used the compose project `steam-cache` and service `steam-cacher`. To upgrade without losing your Steam login, selections or history:
+
+```sh
+docker compose -p steam-cache down       # stop the old project (frees port 80)
+echo 'CONDENSER_DATA_VOLUME=steam-cache_steam-cacher-data' >> .env
+docker compose up -d --build
+```
+
+On first start Condenser renames its database file and re-encrypts the stored Steam token under its new name automatically. The cache itself lives in `CACHE_ROOT` and isn't touched.
+
+## Security
+
+- The web UI can download and delete games and holds a Steam session token. Keep it on your LAN and set `WEB_PASSWORD`. For remote access, put it behind a VPN or an HTTPS reverse proxy.
+- The Steam token is stored with AES-256-GCM, keyed by `SECRET_KEY`. Your Steam password is never stored.
+- Condenser only downloads parts of games your account owns. Steam only hands out depot keys for those, and that's the check.
+
+## Under the hood
+
+<details>
+<summary>Prefill, updates, network detection, purge and storage</summary>
+
+- **Prefill.** For each game, Condenser reads its depots and current manifest IDs via PICS and filters them by OS, language and 32/64-bit. It downloads each manifest from Steam, then requests every chunk from `http://lancache/depot/<id>/chunk/<sha>` with `User-Agent: Valve/Steam HTTP Client 1.0`. LANCache stores Steam content under a key built from that user-agent plus the URL path, so prefilled chunks are the same cache entries real clients ask for. The response bodies are discarded.
+- **Updates.** Every 60 s, Condenser asks Steam for its PICS change list and re-queues selected games that changed. Every 15 minutes it re-checks all of them. It only downloads parts whose manifest changed; chunks already cached come back as fast hits.
+- **Download window.** Automatic jobs (updates, scheduled checks, newly added games) wait for the window. Manual "Download now" ignores it. A job still running when the window closes pauses and resumes later, mostly as cache hits. The speed limit paces all download workers together.
+- **Network-cached games.** Condenser reads LANCache's access log, including its history and rotated files on first start. Every chunk request names its depot, and depots are matched to games via your library's depot lists. Prefill requests carry `Referer: condenser-prefill` so they aren't counted as PC downloads.
+- **Purge.** LANCache stores each chunk as an nginx cache file named `md5("steam" + "/depot/<id>/chunk/<sha>" + "bytes=<range>")`. Condenser computes those paths from the log history plus the current manifests, and only deletes a file whose stored `KEY:` header matches. Disk space is freed immediately; LANCache's own size counter catches up as entries age out, or on restart.
+- **Storage.** SQLite in the `condenser_data` volume: selections, cached manifests, run history, per-minute traffic, per-game hourly hits, settings and the encrypted Steam token.
+
+</details>
+
+## Limitations
+
+- Only public branches are cached; betas aren't.
+- Shared redistributables (DirectX, VC++ runtimes) are skipped. They're small, and PCs fetch them from Steam.
+- Condenser doesn't notice when LANCache evicts a game to make room, so it may still be listed as cached.
+- Purge can only find chunks that appear in the LANCache log or the current build.
+- Desktop notifications need HTTPS (or `localhost`); Discord works anywhere.
 
 ## Development
 
 ```sh
 pnpm install
-SECRET_KEY=dev-secret-0123456789 CACHE_MOUNT_PATH=/ pnpm dev:server   # :8080
-pnpm dev:web                                                          # :5173, proxies /api
-pnpm check
+SECRET_KEY=dev-secret-0123456789 CACHE_MOUNT_PATH=/ pnpm dev:server   # API on :8080
+pnpm dev:web                                                          # UI on :5173, proxies /api
+pnpm check                                                            # type-check server and web
 ```
 
-## Limitations
+The server is Node 24 + Fastify + [`steam-user`](https://github.com/DoctorMcKay/node-steam-user) / [`steam-session`](https://github.com/DoctorMcKay/node-steam-session), with SQLite from `node:sqlite`. The web UI is Svelte 5 + Vite + Tailwind CSS.
 
-- Only the public branch is cached. Betas and password-protected branches are not.
-- Shared redistributable depots (DirectX, VC++ runtimes) are skipped. Clients still
-  fetch those from Steam, but they're small.
-- The cache evicts the least-recently-used content once it reaches `CACHE_DISK_SIZE`.
-  The app doesn't notice evictions; call
-  `POST /api/prefill/:id/reset` to make an app re-pull everything on its next run.
-  The same applies to "Cached by your network": a game stays listed after eviction.
-- Deleting from the cache only finds chunks that appear in the LANCache log or in the
-  current build. Chunks from builds downloaded before the log began can't be found;
-  LANCache evicts them on its own over time.
-- Network-cached sizes count what PCs pulled from Steam, so a partial install (only some
-  depots or languages) shows as partly cached. The log doesn't record which game
-  version a chunk belongs to.
+## Credits
+
+- [LANCache](https://lancache.net) does the caching; [uklans/cache-domains](https://github.com/uklans/cache-domains) maintains the DNS list.
+- [DoctorMcKay](https://github.com/DoctorMcKay)'s `steam-user` and `steam-session` handle Steam login and manifests.
+- The prefill approach is inspired by [SteamPrefill](https://github.com/tpill90/steam-lancache-prefill).
+
+Condenser is not affiliated with or endorsed by Valve. Steam is a trademark of Valve Corporation. Game artwork shown in the UI and screenshots belongs to its respective owners.
