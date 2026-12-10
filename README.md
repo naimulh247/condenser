@@ -3,9 +3,15 @@
   Condenser
 </h1>
 
-**A Steam game cache for your home network.** Download a game once; every PC on your LAN installs and updates it at LAN speed.
+**Manage your Steam LAN cache remotely, and cache games ahead of time.** Download a game once; every PC on your LAN installs and updates it at LAN speed.
 
-Condenser pairs [LANCache](https://lancache.net) (the nginx cache that does the actual caching) with a web app that logs into your Steam account, lets you pick games, **prefills** them into the cache before anyone asks, and keeps them updated as new builds ship. Clients need no setup beyond using your DNS server.
+[LANCache](https://lancache.net) only stores a game after someone on your network downloads it, and it has no interface of its own. Condenser adds a web app you can open from any browser on your network (or over a VPN), on your phone or another PC, to run the cache without touching the server:
+
+- **Prefill (cache ahead of time):** sign in with your Steam account, pick games, and Condenser downloads them into the cache *before* anyone installs them. The first install is fast too, not just the second.
+- **Stay ahead of updates:** new builds are pulled into the cache automatically as they're released, so patch day is a LAN-speed download for everyone.
+- **Manage it remotely:** see what's cached, what PCs are downloading, and how much bandwidth you've saved; add, update or delete games; get notified on Discord.
+
+Clients need no setup beyond using your DNS server.
 
 ![Games tab: cached games with live progress, games PCs cached on their own, and your library](docs/screenshots/games.png)
 
