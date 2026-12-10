@@ -1,11 +1,11 @@
-# Steam LAN cache + web-controlled prefill.
+# Condenser: a Steam LAN cache (LANCache) with a web UI for prefill and auto-updates.
 #
-#   cp .env.example .env   # fill in CACHE_IP, SECRET_KEY, …
+#   cp .env.example .env   # fill in CACHE_IP, CACHE_ROOT, SECRET_KEY, …
 #   docker compose up -d --build
 #
-# Then in AdGuard Home add ONE DNS rewrite:
+# Then in AdGuard Home (or your DNS server) add ONE rewrite:
 #   lancache.steamcontent.com  →  ${CACHE_IP}
-name: steam-cache
+name: condenser
 
 services:
   # The cache itself: an nginx caching proxy for Steam's CDN.
@@ -27,9 +27,9 @@ services:
       - ${CACHE_ROOT}/logs:/data/logs
 
   # Web UI: Steam login, pick games, prefill, auto-update.
-  steam-cacher:
+  condenser:
     build: .
-    image: steam-cacher:local
+    image: condenser:local
     restart: unless-stopped
     depends_on:
       - lancache
@@ -52,7 +52,7 @@ services:
       APP_UID: ${APP_UID:-33}
       APP_GID: ${APP_GID:-33}
     volumes:
-      - steam-cacher-data:/data
+      - condenser-data:/data
       # Disk usage + disk I/O graph, and deleting a game's files when you purge it.
       # Condenser runs as APP_UID (default 33 = www-data, LANCache's file owner).
       - ${CACHE_ROOT}/cache:/cache
@@ -60,4 +60,7 @@ services:
       - ${CACHE_ROOT}/logs:/lancache-logs:ro
 
 volumes:
-  steam-cacher-data:
+  condenser-data:
+    # Upgrading from the old "steam-cache" project? Set CONDENSER_DATA_VOLUME=steam-cache_steam-cacher-data
+    # in .env to keep using your existing data (see README → Upgrading).
+    name: ${CONDENSER_DATA_VOLUME:-condenser_data}
