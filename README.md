@@ -3,6 +3,9 @@
   Condenser
 </h1>
 
+[![CI](https://github.com/naimulh247/condenser/actions/workflows/ci.yml/badge.svg)](https://github.com/naimulh247/condenser/actions/workflows/ci.yml)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+
 **Manage your Steam LAN cache remotely, and cache games ahead of time.** Download a game once; every PC on your LAN installs and updates it at LAN speed.
 
 [LANCache](https://lancache.net) only stores a game after someone on your network downloads it, and it has no interface of its own. Condenser adds a web app you can open from any browser on your network (or over a VPN), on your phone or another PC, to run the cache without touching the server:
@@ -53,7 +56,7 @@ Steam clients look up `lancache.steamcontent.com`. When it resolves to a LAN add
 ## Quick start
 
 ```sh
-git clone <this repo> condenser && cd condenser
+git clone https://github.com/naimulh247/condenser.git && cd condenser
 cp .env.example .env
 openssl rand -hex 32          # paste into SECRET_KEY in .env
 nano .env                     # set CACHE_IP, CACHE_ROOT, CACHE_DISK_SIZE, WEB_PASSWORD
