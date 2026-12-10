@@ -82,7 +82,9 @@ class SteamService {
     if (!blob) return this.setState('logged_out');
     let token: string;
     try {
-      token = decrypt(blob);
+      const { value, legacy } = decrypt(blob);
+      token = value;
+      if (legacy) kv.set('refreshToken', encrypt(token)); // migrate from the pre-rename key
     } catch {
       bus.log('error', 'Stored Steam token could not be decrypted (SECRET_KEY changed?). Please log in again.');
       kv.delete('refreshToken');

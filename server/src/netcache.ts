@@ -25,7 +25,7 @@ import { config } from './config.ts';
 import { db, kv } from './db.ts';
 import { bus } from './events.ts';
 import { hourOf, recordGameHour } from './metrics.ts';
-import { PREFILL_REFERER } from './prefill.ts';
+import { isPrefillReferer } from './prefill.ts';
 import { steam } from './steam.ts';
 
 db.exec(`
@@ -83,7 +83,7 @@ function ipToInt(ip: string): number {
 }
 
 function isPrefill(addr: string, referer: string): boolean {
-  if (referer === PREFILL_REFERER) return true;
+  if (isPrefillReferer(referer)) return true;
   const n = ipToInt(addr);
   return n >= 0 && ownNets.some((o) => ((n & o.mask) >>> 0) === o.net);
 }

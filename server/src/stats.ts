@@ -19,7 +19,7 @@ import { Resolver } from 'node:dns/promises';
 import { config } from './config.ts';
 import { kv } from './db.ts';
 import { bus } from './events.ts';
-import { PREFILL_REFERER } from './prefill.ts';
+import { isPrefillReferer } from './prefill.ts';
 import { flushMetrics, recordSample } from './metrics.ts';
 import { customName } from './clients.ts';
 
@@ -221,7 +221,7 @@ function tick() {
     dirty = true;
     if (!hit) net.internet += bytes;
     add(saved.all, bytes, hit);
-    if (referer === PREFILL_REFERER || ownIps.has(addr)) {
+    if (isPrefillReferer(referer) || ownIps.has(addr)) {
       net.prefill += bytes;
       return;
     }

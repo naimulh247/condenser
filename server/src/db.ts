@@ -4,7 +4,18 @@ import { DatabaseSync } from 'node:sqlite';
 import { config } from './config.ts';
 
 fs.mkdirSync(config.dataDir, { recursive: true });
-export const db = new DatabaseSync(path.join(config.dataDir, 'steam-cacher.db'));
+
+// Before the rename to Condenser the database was steam-cacher.db: move it (and its WAL files) once.
+const dbPath = path.join(config.dataDir, 'condenser.db');
+const legacyPath = path.join(config.dataDir, 'steam-cacher.db');
+if (!fs.existsSync(dbPath) && fs.existsSync(legacyPath)) {
+  for (const suffix of ['', '-wal', '-shm']) {
+    if (fs.existsSync(legacyPath + suffix)) fs.renameSync(legacyPath + suffix, dbPath + suffix);
+  }
+  console.log('Moved steam-cacher.db to condenser.db');
+}
+
+export const db = new DatabaseSync(dbPath);
 
 db.exec(`
   PRAGMA journal_mode = WAL;

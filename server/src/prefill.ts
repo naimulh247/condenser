@@ -33,7 +33,9 @@ export const STEAM_UA = 'Valve/Steam HTTP Client 1.0';
  * stats and network-cache tracker tell prefill traffic from real clients.
  * Not part of LANCache's cache key, so entries are still shared with clients.
  */
-export const PREFILL_REFERER = 'steam-cacher-prefill';
+export const PREFILL_REFERER = 'condenser-prefill';
+/** Also recognise the marker used before the rename, so old LANCache log lines stay classified as prefill. */
+export const isPrefillReferer = (referer: string) => referer === PREFILL_REFERER || referer === 'steam-cacher-prefill';
 
 export interface DepotPlan {
   depotId: number;
