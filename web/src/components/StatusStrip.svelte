@@ -14,7 +14,7 @@
   <div class="card p-4">
     <p class="text-xs font-medium uppercase tracking-wide text-zinc-500">Auto-updated</p>
     <p class="mt-1 text-xl font-semibold tabular-nums">
-      {s?.totals.cached ?? 0}<span class="text-sm font-normal text-zinc-500"> / {s?.totals.selected ?? 0} games ready</span>
+      {s?.totals.cached ?? 0}<span class="text-sm font-normal text-zinc-500">{' / '}{s?.totals.selected ?? 0} games ready</span>
     </p>
     <p class="text-xs text-zinc-500">{fmtBytes(s?.totals.selectedBytes ?? 0)} in total</p>
   </div>
@@ -27,7 +27,7 @@
       <p class="mt-1 text-sm text-zinc-500">Measuring…</p>
     {:else}
       <p class="mt-1 text-xl font-semibold tabular-nums">
-        {fmtBytes(cache.bytes)}{#if cache.limit}<span class="text-sm font-normal text-zinc-500"> / {fmtBytes(cache.limit)}</span>{/if}
+        {fmtBytes(cache.bytes)}{#if cache.limit}<span class="text-sm font-normal text-zinc-500">{' / '}{fmtBytes(cache.limit)}</span>{/if}
       </p>
       {#if cachePct !== null}
         <div
