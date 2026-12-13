@@ -239,15 +239,69 @@ class SteamService {
     // skipUnvettedApps exists in steam-user 5.x but not in @types/steam-user yet.
     const opts = { includePlayedFreeGames: true, includeFreeSub: true, skipUnvettedApps: false };
     const res = await this.client.getUserOwnedApps(this.client.steamID!, opts as { includePlayedFreeGames: boolean });
-    const apps = (res.apps as OwnedApp[]).map((a) => ({
+    const apps: OwnedApp[] = (res.apps as OwnedApp[]).map((a) => ({
       appid: a.appid,
       name: a.name,
       playtime_forever: a.playtime_forever,
       img_icon_url: a.img_icon_url,
       rtime_last_played: a.rtime_last_played,
     }));
+    // GetOwnedGames leaves out free-to-play games with no recorded playtime, even though they're
+    // in the Steam library. The account's licenses are the full picture (and what prefill's
+    // depot-key check goes by), so add whatever they cover that GetOwnedGames didn't return.
+    try {
+      const seen = new Set(apps.map((a) => a.appid));
+      for (const a of await this.licensedApps()) if (!seen.has(a.appid)) apps.push(a);
+    } catch (err) {
+      bus.log('warn', `Couldn't read the account's licenses, so free games you haven't played may be missing: ${(err as Error).message}`);
+    }
     this.ownedCache = { at: Date.now(), apps };
     return apps;
+  }
+
+  /** Games and software from the account's own, unexpired licenses (via PICS). */
+  private async licensedApps(): Promise<OwnedApp[]> {
+    const self = this.client.steamID!.accountid;
+    const licenses = (this.client.licenses ?? []) as { package_id: number; flags: number; owner_id: number }[];
+    const packageIds = [
+      ...new Set(
+        licenses
+          // Expired licenses, family-shared ones and sub 0 (Steam's catch-all free package) don't count.
+          .filter((l) => !(l.flags & SteamUser.ELicenseFlags.Expired) && l.owner_id === self && l.package_id !== 0)
+          .map((l) => l.package_id),
+      ),
+    ];
+
+    const appIds = new Set<number>();
+    for (let i = 0; i < packageIds.length; i += 500) {
+      const res = await this.client.getProductInfo([], packageIds.slice(i, i + 500), true);
+      for (const pkg of Object.values(res.packages)) {
+        const info = pkg.packageinfo as { billingtype?: number; appids?: number[] } | undefined;
+        // Free weekends are temporary access, not ownership.
+        if (!info || info.billingtype === SteamUser.EBillingType.GuestPass) continue;
+        for (const id of info.appids ?? []) appIds.add(id);
+      }
+    }
+
+    const out: OwnedApp[] = [];
+    const ids = [...appIds];
+    for (let i = 0; i < ids.length; i += 200) {
+      const res = await this.client.getProductInfo(ids.slice(i, i + 200), [], true);
+      for (const [id, app] of Object.entries(res.apps)) {
+        const common = (app.appinfo as { common?: { type?: string; name?: string; icon?: string } } | undefined)?.common;
+        // What the Steam library lists as games and software; skips DLC, tools, demos, soundtracks…
+        if (!common?.name || !['game', 'application'].includes(common.type?.toLowerCase() ?? '')) continue;
+        const appid = Number(id);
+        out.push({
+          appid,
+          name: common.name,
+          img_icon_url: common.icon
+            ? `https://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/${appid}/${common.icon}.jpg`
+            : undefined,
+        });
+      }
+    }
+    return out;
   }
 }
 
