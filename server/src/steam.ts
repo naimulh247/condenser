@@ -91,7 +91,8 @@ class SteamService {
       return this.setState('logged_out');
     }
     this.setState('connecting');
-    this.client.logOn({ refreshToken: token });
+    // The name other Steam clients and the mobile app show for this session.
+    this.client.logOn({ refreshToken: token, machineName: 'Condenser' });
   }
 
   isOnline() {
